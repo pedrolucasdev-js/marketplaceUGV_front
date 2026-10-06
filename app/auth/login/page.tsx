@@ -70,12 +70,11 @@ function LoginForm() {
       setTimeout(() => {
         if (user.role === 'admin') {
           router.push('/admin/dashboard');
-        } if (user.role === 'buyer') {
-          router.push('/client/home');
         } else {
+          // Papel 'buyer' (ou qualquer cliente da loja) vai para a tela home do cliente
           router.push('/client/home');
         }
-      }, 1000);
+      }, 700);
     } catch (err: unknown) {
       const error = err as { message?: string };
       setErrorMessage(

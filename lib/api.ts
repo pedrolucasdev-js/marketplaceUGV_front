@@ -47,16 +47,33 @@ export interface LoginPayload {
   password: string;
 }
 
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:3333';
 
 /**
- * Faz requisições HTTP seguras para a API do backend, com fallback automático
- * para o proxy local do Next.js caso haja bloqueios de rede.
+ * Converte um caminho relativo de arquivo (/uploads/...) para URL absoluta com host da API
+ */
+export function resolveFileUrl(url?: string | null): string {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:') || url.startsWith('data:')) {
+    return url;
+  }
+  return `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+/**
+ * Retorna o link direto para download do modelo 3D do produto
+ */
+export function getDownload3DUrl(productId: number): string {
+  return `${API_BASE_URL}/api/products/${productId}/download-3d`;
+}
+
+/**
+ * Faz requisições HTTP seguras para a API do backend
  */
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
-  if (!headers.has('Content-Type')) {
+  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -68,7 +85,6 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     }
   }
 
-  // Tenta chamar diretamente a API base do backend
   const targetUrl = `${API_BASE_URL}${endpoint}`;
 
   let response: Response;
@@ -78,7 +94,6 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       headers,
     });
   } catch {
-    // Se a chamada direta falhar (ex: CORS de browser antigo ou porta diferente), tenta via rewrite proxy Next.js
     const proxyUrl = endpoint.startsWith('/api')
       ? `/api/backend${endpoint.replace(/^\/api/, '')}`
       : `/api/backend${endpoint}`;
@@ -102,7 +117,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       data?.message ||
       (typeof data?.error === 'string' ? data.error : null) ||
       'Ocorreu um erro ao processar a requisição.';
-    
+
     const error = new Error(errorMessage) as Error & { statusCode?: number; details?: unknown };
     error.statusCode = response.status;
     error.details = data?.details;
@@ -139,8 +154,6 @@ export function setAuthSession(authData: AuthSuccessData): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem('ugc_auth_token', authData.token);
   localStorage.setItem('ugc_auth_user', JSON.stringify(authData.user));
-
-  // Cookie simples para permitir validação em SSR se desejado
   document.cookie = `ugc_auth_token=${authData.token}; path=/; max-age=86400; SameSite=Lax`;
 }
 
@@ -175,4 +188,401 @@ export function clearAuthSession(): void {
   localStorage.removeItem('ugc_auth_token');
   localStorage.removeItem('ugc_auth_user');
   document.cookie = 'ugc_auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+}
+
+/* =========================================================================
+ * MÓDULO DE CATEGORIAS (Tabela categories)
+ * ========================================================================= */
+
+export interface Category {
+  category_id: number;
+  name: string;
+  slug: string;
+  asset_type: string;
+  description?: string | null;
+  icon_url?: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  products_count?: number;
+}
+
+export interface CreateCategoryPayload {
+  name: string;
+  slug?: string;
+  asset_type: string;
+  description?: string | null;
+  icon_url?: string | null;
+  status?: string;
+}
+
+export interface UpdateCategoryPayload extends Partial<CreateCategoryPayload> {}
+
+export async function getCategories(params?: {
+  search?: string;
+  asset_type?: string;
+  status?: string;
+}): Promise<{ success: boolean; data: Category[] }> {
+  const query = new URLSearchParams();
+  if (params?.search) query.set('search', params.search);
+  if (params?.asset_type) query.set('asset_type', params.asset_type);
+  if (params?.status) query.set('status', params.status);
+
+  const qs = query.toString();
+  return request<{ success: boolean; data: Category[] }>(
+    `/api/categories${qs ? `?${qs}` : ''}`,
+    { method: 'GET' }
+  );
+}
+
+export async function createCategory(
+  payload: CreateCategoryPayload
+): Promise<{ success: boolean; data: Category; message: string }> {
+  return request<{ success: boolean; data: Category; message: string }>('/api/categories', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCategory(
+  id: number,
+  payload: UpdateCategoryPayload
+): Promise<{ success: boolean; data: Category; message: string }> {
+  return request<{ success: boolean; data: Category; message: string }>(`/api/categories/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCategory(id: number): Promise<{ success: boolean; message: string }> {
+  return request<{ success: boolean; message: string }>(`/api/categories/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+/* =========================================================================
+ * MÓDULO DE UPLOAD DE ARQUIVOS (Imagens e Modelos 3D Roblox)
+ * ========================================================================= */
+
+export interface ImageUploadResult {
+  url: string;
+  filename: string;
+  filesize: number;
+}
+
+export interface Model3DUploadResult {
+  url: string;
+  filename: string;
+  stored_filename: string;
+  format: string;
+  filesize: number;
+}
+
+export async function uploadImage(file: File): Promise<ImageUploadResult> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const res = await request<{
+    success: boolean;
+    data: ImageUploadResult;
+    message: string;
+  }>('/api/upload/image', {
+    method: 'POST',
+    body: formData,
+  });
+
+  return res.data;
+}
+
+export async function uploadModel3D(file: File): Promise<Model3DUploadResult> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const res = await request<{
+    success: boolean;
+    data: Model3DUploadResult;
+    message: string;
+  }>('/api/upload/model-3d', {
+    method: 'POST',
+    body: formData,
+  });
+
+  return res.data;
+}
+
+/* =========================================================================
+ * MÓDULO DE PRODUTOS UGC COM SUPORTE A FOTOS EM MÚLTIPLOS ÂNGULOS E 3D
+ * ========================================================================= */
+
+export type AssetType = 'hat' | 'shirt' | 'pants' | 'accessory' | 'gear' | 'other' | string;
+export type ProductStatus = 'draft' | 'pending_review' | 'published' | 'rejected' | 'archived';
+
+export interface Product {
+  item_id: number;
+  creator_id?: number | null;
+  category_id?: number | null;
+  title: string;
+  description?: string | null;
+  price: number;
+  currency: string;
+  roblox_asset_id?: string | null;
+  asset_type: AssetType;
+  thumbnail_url?: string | null;
+
+  // Fotos em múltiplos ângulos
+  image_front_url?: string | null;
+  image_back_url?: string | null;
+  image_left_url?: string | null;
+  image_right_url?: string | null;
+
+  preview_images?: string[] | string | null;
+  model_3d_url?: string | null;
+  model_3d_filename?: string | null;
+  model_3d_format?: string | null;
+  model_3d_filesize?: number | null;
+  status: ProductStatus;
+  tags?: string[] | string | null;
+  created_at: string;
+  updated_at: string;
+  creator?: {
+    user_id: number;
+    username: string;
+    avatar_url?: string | null;
+    roblox_user_id?: string | null;
+  } | null;
+  category?: Category | null;
+}
+
+export interface ProductListResponse {
+  success: boolean;
+  data: {
+    products: Product[];
+    total: number;
+    limit: number;
+    offset: number;
+  };
+  timestamp: string;
+}
+
+export interface SingleProductResponse {
+  success: boolean;
+  message?: string;
+  data: Product;
+  timestamp: string;
+}
+
+export interface ProductQueryParams {
+  creator_id?: number;
+  category_id?: number;
+  asset_type?: AssetType;
+  status?: ProductStatus;
+  search?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  limit?: number;
+  offset?: number;
+}
+
+export interface CreateProductPayload {
+  creator_id?: number | null;
+  category_id?: number | null;
+  title: string;
+  description?: string | null;
+  price: number;
+  currency?: string;
+  roblox_asset_id?: string | null;
+  asset_type: AssetType;
+  thumbnail_url?: string | null;
+  image_front_url?: string | null;
+  image_back_url?: string | null;
+  image_left_url?: string | null;
+  image_right_url?: string | null;
+  preview_images?: string[] | string | null;
+  model_3d_url?: string | null;
+  model_3d_filename?: string | null;
+  model_3d_format?: string | null;
+  model_3d_filesize?: number | null;
+  status?: ProductStatus;
+  tags?: string[] | string | null;
+}
+
+export interface UpdateProductPayload extends Partial<CreateProductPayload> {}
+
+export async function getProducts(params?: ProductQueryParams): Promise<ProductListResponse> {
+  const queryParams = new URLSearchParams();
+
+  if (params) {
+    if (params.creator_id !== undefined && params.creator_id !== null) {
+      queryParams.set('creator_id', String(params.creator_id));
+    }
+    if (params.category_id !== undefined && params.category_id !== null) {
+      queryParams.set('category_id', String(params.category_id));
+    }
+    if (params.asset_type) {
+      queryParams.set('asset_type', params.asset_type);
+    }
+    if (params.status) {
+      queryParams.set('status', params.status);
+    }
+    if (params.search) {
+      queryParams.set('search', params.search);
+    }
+    if (params.minPrice !== undefined) {
+      queryParams.set('minPrice', String(params.minPrice));
+    }
+    if (params.maxPrice !== undefined) {
+      queryParams.set('maxPrice', String(params.maxPrice));
+    }
+    if (params.limit !== undefined) {
+      queryParams.set('limit', String(params.limit));
+    }
+    if (params.offset !== undefined) {
+      queryParams.set('offset', String(params.offset));
+    }
+  }
+
+  const queryString = queryParams.toString();
+  const endpoint = `/api/products${queryString ? `?${queryString}` : ''}`;
+  return request<ProductListResponse>(endpoint, { method: 'GET' });
+}
+
+export async function getProductById(id: number): Promise<SingleProductResponse> {
+  return request<SingleProductResponse>(`/api/products/${id}`, { method: 'GET' });
+}
+
+export async function createProduct(payload: CreateProductPayload): Promise<SingleProductResponse> {
+  return request<SingleProductResponse>('/api/products', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateProduct(
+  id: number,
+  payload: UpdateProductPayload
+): Promise<SingleProductResponse> {
+  return request<SingleProductResponse>(`/api/products/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteProduct(id: number): Promise<{ success: boolean; message: string }> {
+  return request<{ success: boolean; message: string }>(`/api/products/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+/* =========================================================================
+ * MÓDULO DE PEDIDOS E NOTIFICAÇÕES DE VENDAS
+ * ========================================================================= */
+
+export interface OrderItem {
+  order_item_id: number;
+  order_id: number;
+  product_id: number;
+  seller_id?: number | null;
+  quantity: number;
+  price_at_purchase: number;
+  robux_at_purchase: number;
+  created_at: string;
+  product?: Product | null;
+  seller?: {
+    user_id: number;
+    username: string;
+    avatar_url?: string | null;
+  } | null;
+  order?: {
+    order_id: number;
+    transaction_code: string;
+    buyer?: {
+      user_id: number;
+      username: string;
+      email: string;
+      avatar_url?: string | null;
+    } | null;
+  } | null;
+}
+
+export interface Order {
+  order_id: number;
+  buyer_id: number;
+  total_price: number;
+  currency: string;
+  total_robux: number;
+  status: string;
+  transaction_code: string;
+  created_at: string;
+  updated_at: string;
+  items?: OrderItem[];
+  buyer?: User | null;
+}
+
+export interface Notification {
+  notification_id: number;
+  user_id: number;
+  title: string;
+  message: string;
+  type: string;
+  is_read: boolean;
+  order_id?: number | null;
+  created_at: string;
+}
+
+/**
+ * Realiza o checkout do carrinho e cria o pedido no banco de dados,
+ * notificando os vendedores automaticamente
+ */
+export async function checkoutOrder(
+  items: Array<{ product_id: number; quantity: number }>
+): Promise<{ success: boolean; data: Order; message: string }> {
+  return request<{ success: boolean; data: Order; message: string }>('/api/orders', {
+    method: 'POST',
+    body: JSON.stringify({ items }),
+  });
+}
+
+/**
+ * Consulta os pedidos realizados pelo usuário comprador autenticado
+ */
+export async function getMyOrders(): Promise<{ success: boolean; data: Order[] }> {
+  return request<{ success: boolean; data: Order[] }>('/api/orders/my-orders', {
+    method: 'GET',
+  });
+}
+
+/**
+ * Consulta o histórico de vendas de produtos do criador autenticado
+ */
+export async function getSellerSales(): Promise<{ success: boolean; data: OrderItem[] }> {
+  return request<{ success: boolean; data: OrderItem[] }>('/api/orders/sales', {
+    method: 'GET',
+  });
+}
+
+/**
+ * Consulta as notificações de vendas do criador autenticado
+ */
+export async function getNotifications(): Promise<{ success: boolean; data: Notification[] }> {
+  return request<{ success: boolean; data: Notification[] }>('/api/notifications', {
+    method: 'GET',
+  });
+}
+
+/**
+ * Marca uma notificação como lida
+ */
+export async function markNotificationAsRead(id: number): Promise<{ success: boolean }> {
+  return request<{ success: boolean }>(`/api/notifications/${id}/read`, {
+    method: 'PATCH',
+  });
+}
+
+/**
+ * Marca todas as notificações como lidas
+ */
+export async function markAllNotificationsAsRead(): Promise<{ success: boolean }> {
+  return request<{ success: boolean }>('/api/notifications/read-all', {
+    method: 'PATCH',
+  });
 }
