@@ -103,6 +103,12 @@ export function AppSidebar() {
       badge: 'Gestão',
     },
     {
+      title: 'Cadastrar Produto',
+      url: '/admin/produtos',
+      icon: Package,
+      badge: 'Novo',
+    },
+    {
       title: 'Estoque & Catálogo',
       url: '/admin/estoque',
       icon: Boxes,
@@ -121,20 +127,20 @@ export function AppSidebar() {
   ];
 
   return (
-    <Sidebar className="border-r border-white/5 bg-[#0d0d12]/95 backdrop-blur-xl">
+    <Sidebar className="border-r border-slate-200 bg-white text-slate-800">
       {/* Cabeçalho da Sidebar com Marca e Logo */}
-      <SidebarHeader className="p-4 border-b border-white/5">
+      <SidebarHeader className="p-4 border-b border-slate-200">
         <Link href="/client/home" className="flex items-center gap-3 group">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25 group-hover:scale-105 transition-transform duration-200">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 group-hover:scale-105 transition-transform duration-200">
             <Gamepad2 className="w-5 h-5" />
           </div>
           <div className="flex flex-col">
-            <span className="font-bold text-sm tracking-tight text-white group-hover:text-indigo-300 transition-colors">
+            <span className="font-bold text-sm tracking-tight text-slate-900 group-hover:text-indigo-600 transition-colors">
               UGC Marketplace
             </span>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-[10px] text-zinc-400 font-medium uppercase tracking-wider">
+              <span className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">
                 {isCreatorOrAdmin ? 'Painel de Gestão' : 'Área do Comprador'}
               </span>
             </div>
@@ -143,10 +149,10 @@ export function AppSidebar() {
       </SidebarHeader>
 
       {/* Conteúdo com Grupos de Navegação */}
-      <SidebarContent className="px-2 py-4 gap-4">
+      <SidebarContent className="px-2 py-4 gap-4 bg-white">
         {/* Navegação Principal */}
         <SidebarGroup>
-          <SidebarGroupLabel className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-3 mb-1">
+          <SidebarGroupLabel className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-3 mb-1">
             {isCreatorOrAdmin ? 'Navegação Geral' : 'Meu Espaço'}
           </SidebarGroupLabel>
           <SidebarGroupContent>
@@ -160,18 +166,18 @@ export function AppSidebar() {
                       render={<Link href={item.url} />}
                       className={`gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 ${
                         isActive
-                          ? 'bg-indigo-600/15 text-indigo-300 font-medium border border-indigo-500/30'
-                          : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/5'
+                          ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                       }`}
                     >
                       <item.icon
                         className={`w-4 h-4 ${
-                          isActive ? 'text-indigo-400' : 'text-zinc-400'
+                          isActive ? 'text-indigo-600' : 'text-slate-500'
                         }`}
                       />
                       <span className="text-sm flex-1">{item.title}</span>
                       {item.badge && (
-                        <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                        <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 border border-indigo-200">
                           {item.badge}
                         </span>
                       )}
@@ -186,9 +192,9 @@ export function AppSidebar() {
         {/* Gestão Exclusiva para Criadores e Administradores */}
         {isCreatorOrAdmin && (
           <>
-            <SidebarSeparator className="bg-white/5 mx-2" />
+            <SidebarSeparator className="bg-slate-200 mx-2" />
             <SidebarGroup>
-              <SidebarGroupLabel className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-3 mb-1">
+              <SidebarGroupLabel className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-3 mb-1">
                 Gestão UGC & Estoque
               </SidebarGroupLabel>
               <SidebarGroupContent>
@@ -202,18 +208,18 @@ export function AppSidebar() {
                           render={<Link href={item.url} />}
                           className={`gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 ${
                             isActive
-                              ? 'bg-indigo-600/15 text-indigo-300 font-medium border border-indigo-500/30'
-                              : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/5'
+                              ? 'bg-indigo-50 text-indigo-700 font-semibold border border-indigo-200 shadow-xs'
+                              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                           }`}
                         >
                           <item.icon
                             className={`w-4 h-4 ${
-                              isActive ? 'text-indigo-400' : 'text-zinc-400'
+                              isActive ? 'text-indigo-600' : 'text-slate-500'
                             }`}
                           />
                           <span className="text-sm flex-1">{item.title}</span>
                           {item.badge && (
-                            <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                            <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 border border-indigo-200">
                               {item.badge}
                             </span>
                           )}
@@ -229,18 +235,18 @@ export function AppSidebar() {
       </SidebarContent>
 
       {/* Rodapé com Informações do Usuário / Login */}
-      <SidebarFooter className="p-3 border-t border-white/5 mt-auto">
+      <SidebarFooter className="p-3 border-t border-slate-200 mt-auto bg-white">
         {isAuthenticated && user ? (
-          <div className="flex items-center justify-between p-2 rounded-xl bg-white/[0.03] border border-white/5">
+          <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-200">
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-sm">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-xs">
                 {user.username?.[0]?.toUpperCase() || 'U'}
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-xs font-semibold text-zinc-200 truncate">
+                <span className="text-xs font-bold text-slate-800 truncate">
                   {user.username}
                 </span>
-                <span className="text-[10px] text-zinc-500 truncate capitalize">
+                <span className="text-[10px] text-slate-500 truncate capitalize font-medium">
                   {user.role === 'creator'
                     ? 'Criador UGC'
                     : user.role === 'admin'
@@ -251,7 +257,7 @@ export function AppSidebar() {
             </div>
             <button
               onClick={logout}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
               title="Encerrar sessão"
             >
               <LogOut className="w-4 h-4" />
@@ -261,7 +267,7 @@ export function AppSidebar() {
           <div className="flex flex-col gap-2">
             <Link
               href="/auth/login"
-              className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-all shadow-md shadow-indigo-600/20"
+              className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-all shadow-sm"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>Entrar</span>

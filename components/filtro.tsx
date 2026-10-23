@@ -219,24 +219,24 @@ export function Filtro({
           filters.creatorFilter !== 'all' ||
           filters.priceRange !== 'any' ||
           filters.selectedTag) && (
-          <button
-            onClick={() =>
-              onChange({
-                category: 'all',
-                creatorFilter: 'all',
-                priceRange: 'any',
-                sortBy: 'relevance',
-                saleType: 'all',
-                availability: 'all',
-                selectedTag: null,
-              })
-            }
-            className="h-8 px-2.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-1 transition-colors ml-auto"
-          >
-            <X className="w-3.5 h-3.5" />
-            <span>Limpar filtros</span>
-          </button>
-        )}
+            <button
+              onClick={() =>
+                onChange({
+                  category: 'all',
+                  creatorFilter: 'all',
+                  priceRange: 'any',
+                  sortBy: 'relevance',
+                  saleType: 'all',
+                  availability: 'all',
+                  selectedTag: null,
+                })
+              }
+              className="h-8 px-2.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-1 transition-colors ml-auto"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Limpar filtros</span>
+            </button>
+          )}
       </div>
 
       {/* 2. Carrossel Horizontal de Tags / Pílulas Estilo Roblox */}
@@ -268,11 +268,10 @@ export function Filtro({
               <button
                 key={tag.id}
                 onClick={() => handleTagClick(tag)}
-                className={`h-7 px-3.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 shrink-0 ${
-                  isSelected
+                className={`h-7 px-3.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 shrink-0 ${isSelected
                     ? 'bg-[#191919] text-white font-semibold shadow-xs'
                     : 'bg-[#f2f4f5] hover:bg-[#e3e5e7] text-[#393b3d]'
-                }`}
+                  }`}
               >
                 <span>{tag.label}</span>
               </button>

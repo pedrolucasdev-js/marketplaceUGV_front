@@ -6,6 +6,18 @@ export interface User {
   roblox_user_id?: string | null;
   role: 'buyer' | 'creator' | 'admin';
   status: 'active' | 'suspended' | 'banned';
+  bio?: string | null;
+  banner_url?: string | null;
+  pix_key?: string | null;
+  stripe_account_id?: string | null;
+  stripe_account_status?: string | null;
+  bank_name?: string | null;
+  bank_agency?: string | null;
+  bank_account?: string | null;
+  bank_account_type?: string | null;
+  bank_holder_name?: string | null;
+  bank_holder_document?: string | null;
+  roblox_profile_url?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -58,6 +70,9 @@ export function resolveFileUrl(url?: string | null): string {
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:') || url.startsWith('data:')) {
     return url;
   }
+  if (url.startsWith('/images/')) {
+    return url;
+  }
   return `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
@@ -73,7 +88,7 @@ export function getDownload3DUrl(productId: number): string {
  */
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
-  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+  if (options.body && !headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -155,6 +170,7 @@ export function setAuthSession(authData: AuthSuccessData): void {
   localStorage.setItem('ugc_auth_token', authData.token);
   localStorage.setItem('ugc_auth_user', JSON.stringify(authData.user));
   document.cookie = `ugc_auth_token=${authData.token}; path=/; max-age=86400; SameSite=Lax`;
+  document.cookie = `ugc_auth_role=${authData.user.role}; path=/; max-age=86400; SameSite=Lax`;
 }
 
 /**
@@ -188,6 +204,7 @@ export function clearAuthSession(): void {
   localStorage.removeItem('ugc_auth_token');
   localStorage.removeItem('ugc_auth_user');
   document.cookie = 'ugc_auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+  document.cookie = 'ugc_auth_role=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
 }
 
 /* =========================================================================
@@ -292,6 +309,39 @@ export async function uploadImage(file: File): Promise<ImageUploadResult> {
   });
 
   return res.data;
+}
+
+export async function uploadImages(files: File[]): Promise<ImageUploadResult[]> {
+  if (!files || files.length === 0) return [];
+
+  try {
+    const formData = new FormData();
+    files.forEach((f) => formData.append('files', f));
+
+    const res = await request<{
+      success: boolean;
+      data: { images: ImageUploadResult[]; total: number };
+      message: string;
+    }>('/api/upload/images', {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (res.data?.images && res.data.images.length > 0) {
+      return res.data.images;
+    }
+  } catch {
+    // Fallback to sequential uploads
+  }
+
+  const results: ImageUploadResult[] = [];
+  for (const file of files) {
+    try {
+      const single = await uploadImage(file);
+      results.push(single);
+    } catch {}
+  }
+  return results;
 }
 
 export async function uploadModel3D(file: File): Promise<Model3DUploadResult> {
@@ -485,6 +535,8 @@ export interface OrderItem {
   quantity: number;
   price_at_purchase: number;
   robux_at_purchase: number;
+  platform_fee?: number;
+  seller_amount?: number;
   created_at: string;
   product?: Product | null;
   seller?: {
@@ -512,6 +564,11 @@ export interface Order {
   total_robux: number;
   status: string;
   transaction_code: string;
+  stripe_session_id?: string | null;
+  stripe_payment_intent_id?: string | null;
+  platform_fee?: number;
+  refund_reason?: string | null;
+  refunded_at?: string | null;
   created_at: string;
   updated_at: string;
   items?: OrderItem[];
@@ -542,9 +599,7 @@ export async function checkoutOrder(
   });
 }
 
-/**
- * Consulta os pedidos realizados pelo usuário comprador autenticado
- */
+
 export async function getMyOrders(): Promise<{ success: boolean; data: Order[] }> {
   return request<{ success: boolean; data: Order[] }>('/api/orders/my-orders', {
     method: 'GET',
@@ -575,6 +630,7 @@ export async function getNotifications(): Promise<{ success: boolean; data: Noti
 export async function markNotificationAsRead(id: number): Promise<{ success: boolean }> {
   return request<{ success: boolean }>(`/api/notifications/${id}/read`, {
     method: 'PATCH',
+    body: JSON.stringify({}),
   });
 }
 
@@ -584,5 +640,227 @@ export async function markNotificationAsRead(id: number): Promise<{ success: boo
 export async function markAllNotificationsAsRead(): Promise<{ success: boolean }> {
   return request<{ success: boolean }>('/api/notifications/read-all', {
     method: 'PATCH',
+    body: JSON.stringify({}),
   });
 }
+
+export interface SellerAnalytics {
+  totalOrders: number;
+  totalItems: number;
+  totalRevenue: number;
+  totalPlatformFee?: number;
+  totalNetRevenue?: number;
+  platformFeeRate?: number;
+  totalRobux: number;
+  averageTicket: number;
+  bestSellers: Array<{
+    productId: number;
+    title: string;
+    thumbnailUrl?: string | null;
+    assetType: string;
+    price: number;
+    totalQuantity: number;
+    totalRevenue: number;
+    totalRobux: number;
+    orderCount: number;
+    percentage: number;
+  }>;
+  salesByDate: Array<{
+    date: string;
+    revenue: number;
+    robux: number;
+    orders: number;
+    items: number;
+  }>;
+  salesByCategory: Array<{
+    category: string;
+    count: number;
+    revenue: number;
+  }>;
+  recentSales: OrderItem[];
+}
+
+/**
+ * Retorna as estatísticas consolidadas de vendas, gráficos de receita e produtos mais vendidos
+ */
+export async function getSellerAnalytics(): Promise<{ success: boolean; data: SellerAnalytics }> {
+  return request<{ success: boolean; data: SellerAnalytics }>('/api/orders/seller-analytics', {
+    method: 'GET',
+  });
+}
+
+/**
+ * Consulta os dados do perfil do usuário/vendedor
+ */
+export async function getProfile(userId?: number): Promise<{ success: boolean; data: User }> {
+  const url = userId ? `/api/auth/profile/${userId}` : '/api/auth/me';
+  return request<{ success: boolean; data: User }>(url, { method: 'GET' });
+}
+
+/**
+ * Atualiza os dados cadastrais e de vendedor do usuário autenticado
+ */
+export async function updateProfile(
+  data: Partial<User>
+): Promise<{ success: boolean; data: User; message: string }> {
+  return request<{ success: boolean; data: User; message: string }>('/api/auth/profile', {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Consulta a chave pública da Stripe configurada no backend
+ */
+export async function getStripeConfig(): Promise<{
+  success: boolean;
+  data: { publishableKey: string };
+}> {
+  return request<{ success: boolean; data: { publishableKey: string } }>('/api/stripe/config', {
+    method: 'GET',
+  });
+}
+
+/**
+ * Cria uma sessão de checkout do Stripe e retorna a URL de redirecionamento segura
+ */
+export async function createStripeCheckoutSession(payload: {
+  items: Array<{ product_id: number; quantity: number }>;
+  success_url?: string;
+  cancel_url?: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data: { url: string | null; sessionId: string };
+}> {
+  return request<{
+    success: boolean;
+    message: string;
+    data: { url: string | null; sessionId: string };
+  }>('/api/stripe/create-checkout-session', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Confirma o status de uma sessão de checkout do Stripe após o retorno do comprador e cria o pedido oficial
+ */
+export async function verifyStripeSession(
+  sessionId: string
+): Promise<{
+  success: boolean;
+  message: string;
+  data: Order;
+}> {
+  return request<{
+    success: boolean;
+    message: string;
+    data: Order;
+  }>('/api/stripe/verify-session', {
+    method: 'POST',
+    body: JSON.stringify({ session_id: sessionId }),
+  });
+}
+
+/**
+ * Solicita e processa o reembolso de um pedido via Stripe
+ */
+export async function requestOrderRefund(payload: {
+  order_id: number;
+  reason: string;
+}): Promise<{
+  success: boolean;
+  message: string;
+  data: Order;
+}> {
+  return request<{
+    success: boolean;
+    message: string;
+    data: Order;
+  }>('/api/stripe/refund', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Cria ou recupera a conta Stripe Connect e gera link de onboarding para criador
+ */
+export async function createStripeConnectAccount(): Promise<{
+  success: boolean;
+  message: string;
+  data: { accountId: string; onboardingUrl: string };
+}> {
+  return request<{
+    success: boolean;
+    message: string;
+    data: { accountId: string; onboardingUrl: string };
+  }>('/api/stripe/connect/account', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export interface IStripeConnectStatusData {
+  hasAccount: boolean;
+  accountId?: string | null;
+  status: string;
+  transfersEnabled?: boolean;
+  payoutsEnabled: boolean;
+  chargesEnabled: boolean;
+  disabledReason?: string | null;
+  requirementsDetails?: string | null;
+}
+
+/**
+ * Consulta o status da conta Stripe Connect do criador
+ */
+export async function getStripeConnectStatus(): Promise<{
+  success: boolean;
+  data: IStripeConnectStatusData;
+}> {
+  return request<{
+    success: boolean;
+    data: IStripeConnectStatusData;
+  }>('/api/stripe/connect/status', {
+    method: 'GET',
+  });
+}
+
+/**
+ * Sincroniza e atualiza o status da conta Stripe Connect do criador
+ */
+export async function syncStripeConnectStatus(): Promise<{
+  success: boolean;
+  message: string;
+  data: IStripeConnectStatusData;
+}> {
+  return request<{
+    success: boolean;
+    message: string;
+    data: IStripeConnectStatusData;
+  }>('/api/stripe/connect/sync', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+/**
+ * Desconecta a conta Stripe Connect do criador para permitir conectar uma nova
+ */
+export async function disconnectStripeConnectAccount(): Promise<{
+  success: boolean;
+  message: string;
+}> {
+  return request<{
+    success: boolean;
+    message: string;
+  }>('/api/stripe/connect/disconnect', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+
+

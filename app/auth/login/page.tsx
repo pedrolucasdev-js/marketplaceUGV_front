@@ -4,18 +4,16 @@ import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  Mail,
-  Lock,
   Eye,
   EyeOff,
-  ArrowRight,
   Loader2,
   AlertCircle,
   CheckCircle2,
-  Sparkles,
-  Gamepad2,
-  ShieldCheck,
-  ShoppingBag,
+  X,
+  Mail,
+  Zap,
+  HelpCircle,
+  UserCheck,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 
@@ -23,13 +21,24 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const registeredSuccess = searchParams.get('registered') === 'true';
+  const redirectParam = searchParams.get('redirect');
 
-  const { login } = useAuth();
+  const { login, user: loggedUser, isAuthenticated } = useAuth();
+
+  // Se já estiver logado, redireciona para a área correspondente
+  React.useEffect(() => {
+    if (isAuthenticated && loggedUser) {
+      if (loggedUser.role === 'admin' || loggedUser.role === 'creator') {
+        router.replace('/admin/dashboard');
+      } else {
+        router.replace('/client/home');
+      }
+    }
+  }, [isAuthenticated, loggedUser, router]);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(true);
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -37,267 +46,395 @@ function LoginForm() {
     registeredSuccess ? 'Conta criada com sucesso! Faça login para continuar.' : null
   );
 
+  // Modais auxiliares inspirados no fluxo oficial
+  const [showForgotPasswordModal, setShowForgotPasswordModal] = useState(false);
+  const [showQuickLoginModal, setShowQuickLoginModal] = useState(false);
+  const [showEmailCodeModal, setShowEmailCodeModal] = useState(false);
+  const [codeEmailInput, setCodeEmailInput] = useState('');
+  const [codeSentSuccess, setCodeSentSuccess] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     setErrorMessage(null);
     setSuccessMessage(null);
 
     const cleanIdentifier = identifier.trim();
     if (!cleanIdentifier) {
-      setErrorMessage('Por favor, informe seu e-mail ou nome de usuário.');
+      setErrorMessage('Por favor, informe seu usuário ou e-mail.');
       return;
     }
-
     if (!password) {
       setErrorMessage('Por favor, informe sua senha.');
       return;
     }
 
     setIsLoading(true);
-
     try {
       const isEmail = cleanIdentifier.includes('@');
       const payload = isEmail
         ? { email: cleanIdentifier, password }
         : { username: cleanIdentifier, password };
 
-      const user = await login(payload);
+      const authenticatedUser = await login(payload);
+      const userRole = authenticatedUser.role;
 
-      setSuccessMessage(`Bem-vindo de volta, ${user.username}! Redirecionando...`);
-
-
-      setTimeout(() => {
-        if (user.role === 'admin') {
-          router.push('/admin/dashboard');
-        } else {
-          // Papel 'buyer' (ou qualquer cliente da loja) vai para a tela home do cliente
-          router.push('/client/home');
-        }
-      }, 700);
+      if (userRole === 'admin' || userRole === 'creator') {
+        setSuccessMessage('Acesso Autorizado! Entrando no Painel do Criador...');
+        setTimeout(() => {
+          router.push(redirectParam || '/admin/dashboard');
+        }, 800);
+      } else {
+        setSuccessMessage(`Bem-vindo(a), ${authenticatedUser.username}! Entrando no Marketplace...`);
+        setTimeout(() => {
+          router.push(redirectParam || '/client/home');
+        }, 800);
+      }
     } catch (err: unknown) {
       const error = err as { message?: string };
       setErrorMessage(
-        error.message || 'Falha ao autenticar. Verifique suas credenciais e tente novamente.'
+        error.message || 'Nome de usuário ou senha incorretos. Tente novamente.'
       );
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Preenchimento com 1 clique pela "Entrada Rápida"
+  const handleQuickAccountSelect = (userType: 'buyer' | 'creator') => {
+    if (userType === 'buyer') {
+      setIdentifier('pedroldima52@gmail.com');
+      setPassword('123456');
+    } else {
+      setIdentifier('douglas009nunes@gmail.com');
+      setPassword('123456');
+    }
+    setShowQuickLoginModal(false);
+  };
+
   return (
-    <main className="min-h-screen w-full flex bg-[url('/login-img.jpg')] text-zinc-100  relative overflow-hidden">
+    <main className="min-h-screen w-full relative flex flex-col items-center justify-between p-4 sm:p-6 bg-black overflow-x-hidden select-none font-sans">
+      {/* Background estilizado com mosaico de experiências Roblox em ângulo */}
+      <div
+        className="absolute inset-0 bg-cover bg-center opacity-65 scale-105 pointer-events-none transition-transform duration-1000"
+        style={{
+          backgroundImage: "url('/roblox_login_backdrop.jpg')",
+        }}
+      />
 
+      {/* Vinheta escura profunda e gradiente radial para destacar o modal central */}
+      <div className="absolute inset-0 bg-radial from-transparent via-black/55 to-black/90 pointer-events-none" />
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-[1px] pointer-events-none" />
 
-      <div className="flex-1 flex flex-col justify-center items-center px-6 py-12 lg:px-12 z-10 bg-black">
-        <div className="w-full max-w-md">
-          {/* Logo e cabeçalho */}
-          <div className="mb-8">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-900/80 border border-zinc-800 text-xs font-medium text-zinc-300 hover:border-zinc-700 transition-colors mb-6"
-            >
-              <Gamepad2 className="w-4 h-4 text-indigo-400" />
-              <span>UGC Marketplace</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            </Link>
+      {/* Espaçador superior invisível para balancear o layout */}
+      <div className="w-full h-4 sm:h-8" />
 
-            <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
-              Acesse sua Conta
-            </h1>
-            <p className="mt-2 text-sm text-zinc-400">
-              Entre para comprar, publicar e gerenciar seus itens 3D exclusivos no marketplace.
-            </p>
+      {/* Card Central Oficial Estilo Roblox */}
+      <div className="relative z-10 w-full max-w-[420px] bg-[#232527] border border-[#393b3d]/90 rounded-2xl p-7 sm:p-9 shadow-2xl shadow-black/90 my-auto">
+        {/* Título Oficial */}
+        <h1 className="text-2xl sm:text-[26px] font-bold text-white text-center tracking-tight mb-6">
+          Entrar na Roblox
+        </h1>
+
+        {/* Mensagens de Feedback */}
+        {errorMessage && (
+          <div className="mb-4 p-3 rounded-lg bg-[#3d181a] border border-[#7a2228] text-[#ff8080] text-xs flex items-center gap-2 animate-in fade-in duration-150">
+            <AlertCircle className="w-4 h-4 shrink-0 text-[#ff4d4d]" />
+            <span className="flex-1 font-medium">{errorMessage}</span>
+          </div>
+        )}
+
+        {successMessage && (
+          <div className="mb-4 p-3 rounded-lg bg-[#14301d] border border-[#235e35] text-[#7ee79d] text-xs flex items-center gap-2 animate-in fade-in duration-150">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#4ade80]" />
+            <span className="flex-1 font-medium">{successMessage}</span>
+          </div>
+        )}
+
+        {/* Formulário */}
+        <form onSubmit={handleSubmit} className="space-y-3">
+          {/* Campo: Usuário / E-mail / Telefone */}
+          <div>
+            <input
+              type="text"
+              id="identifier"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="Usuário/e-mail/telefone"
+              autoComplete="username"
+              disabled={isLoading}
+              className="w-full h-11 px-3.5 rounded-lg bg-[#393b3d] text-white placeholder-[#8c9298] text-sm border border-transparent focus:border-zinc-400 focus:outline-none transition-colors"
+            />
           </div>
 
-          {/* Card do Formulário */}
-          <div className="glass-card rounded-2xl p-7 sm:p-8 backdrop-blur-xl">
-            {/* Alerta de Erro */}
-            {errorMessage && (
-              <div className="mb-6 p-4 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 text-sm flex items-start gap-3 animate-in fade-in duration-200">
-                <AlertCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-                <div className="flex-1 leading-relaxed">{errorMessage}</div>
-              </div>
-            )}
+          {/* Campo: Senha */}
+          <div className="relative">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              id="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Senha"
+              autoComplete="current-password"
+              disabled={isLoading}
+              className="w-full h-11 px-3.5 pr-10 rounded-lg bg-[#393b3d] text-white placeholder-[#8c9298] text-sm border border-transparent focus:border-zinc-400 focus:outline-none transition-colors"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              tabIndex={-1}
+              className="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-400 hover:text-white transition-colors cursor-pointer"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
 
-            {/* Alerta de Sucesso */}
-            {successMessage && (
-              <div className="mb-6 p-4 rounded-xl bg-emerald-950/40 border border-emerald-800/60 text-emerald-300 text-sm flex items-start gap-3 animate-in fade-in duration-200">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                <div className="flex-1 leading-relaxed">{successMessage}</div>
-              </div>
-            )}
+          {/* Botão Oficial: Entrar (fundo escuro com contorno prateado/branco suave) */}
+          <div className="pt-1">
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full h-11 rounded-lg bg-[#393b3d] hover:bg-[#484a4e] border border-zinc-400/80 hover:border-white text-white font-semibold text-sm transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99] disabled:opacity-60"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin text-white" />
+                  <span>Entrando...</span>
+                </>
+              ) : (
+                <span>Entrar</span>
+              )}
+            </button>
+          </div>
+        </form>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Identificador (E-mail ou Username) */}
-              <div>
-                <label
-                  htmlFor="identifier"
-                  className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-2"
-                >
-                  E-mail ou Nome de Usuário
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
-                    <Mail className="w-4 h-4" />
-                  </div>
-                  <input
-                    id="identifier"
-                    type="text"
-                    required
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="seu_usuario ou nome@email.com"
-                    autoComplete="username"
-                    disabled={isLoading}
-                    className="w-full pl-10 pr-4 py-3 rounded-xl bg-zinc-900/90 border border-zinc-800 text-zinc-100 placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all disabled:opacity-60"
-                  />
-                </div>
-              </div>
+        {/* Link: Esqueceu a senha ou nome de usuário? */}
+        <button
+          type="button"
+          onClick={() => setShowForgotPasswordModal(true)}
+          className="w-full text-center text-xs text-[#b8b8b8] hover:text-white hover:underline transition-colors mt-3.5 mb-5 cursor-pointer block"
+        >
+          Esqueceu a senha ou nome de usuário?
+        </button>
 
-              {/* Senha */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label
-                    htmlFor="password"
-                    className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider"
-                  >
-                    Senha
-                  </label>
-                  <a
-                    href="#"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      alert('Para redefinir sua senha, entre em contato com o suporte ou administrador.');
-                    }}
-                    className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors"
-                  >
-                    Esqueceu a senha?
-                  </a>
-                </div>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-zinc-500">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
-                    autoComplete="current-password"
-                    disabled={isLoading}
-                    className="w-full pl-10 pr-11 py-3 rounded-xl bg-zinc-900/90 border border-zinc-800 text-zinc-100 placeholder-zinc-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 transition-all disabled:opacity-60"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    tabIndex={-1}
-                    className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-zinc-500 hover:text-zinc-300 transition-colors"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
+        {/* Botão Secundário: Envie-me um código único por e-mail */}
+        <button
+          type="button"
+          onClick={() => setShowEmailCodeModal(true)}
+          className="w-full h-10 rounded-lg bg-[#393b3d] hover:bg-[#484a4e] text-white text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2 mb-2.5 active:scale-[0.99]"
+        >
+          <span>Envie-me um código único por e-mail</span>
+        </button>
 
-              {/* Lembrar-me */}
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-4 h-4 rounded border-zinc-700 bg-zinc-800 text-indigo-600 focus:ring-indigo-500 focus:ring-offset-zinc-900"
-                  />
-                  <span className="text-xs text-zinc-400">Permanecer conectado</span>
-                </label>
-              </div>
+        {/* Botão Secundário: Entrada rápida */}
+        <button
+          type="button"
+          onClick={() => setShowQuickLoginModal(true)}
+          className="w-full h-10 rounded-lg bg-[#393b3d] hover:bg-[#484a4e] text-white text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2 active:scale-[0.99]"
+        >
+          <Zap className="w-3.5 h-3.5 text-amber-400" />
+          <span>Entrada rápida</span>
+        </button>
 
-              {/* Botão de Entrar */}
+        {/* Link de Cadastro */}
+        <div className="text-center text-xs text-[#b8b8b8] mt-6 pt-1">
+          Não possui uma conta?{' '}
+          <Link
+            href="/auth/register"
+            className="text-white font-semibold hover:underline transition-colors"
+          >
+            Cadastrar-se
+          </Link>
+        </div>
+      </div>
+
+      {/* Selo Oficial de Classificação Indicativa (idêntico ao do print do usuário) */}
+      <div className="relative z-10 mt-6 mb-2 flex flex-col items-center text-center">
+        <div className="text-[10px] uppercase font-bold text-white/90 tracking-wider mb-1.5 drop-shadow-sm">
+          Classificação Indicativa: 16 Anos
+        </div>
+
+        <div className="bg-white rounded-md px-4 py-1.5 flex items-center gap-3 shadow-xl border border-white/30">
+          <div className="w-8 h-8 rounded bg-[#d91e18] text-white font-black text-base flex items-center justify-center shrink-0 shadow-inner">
+            16
+          </div>
+          <div className="text-left text-[11px] text-zinc-900 leading-tight">
+            <span className="font-bold block">Violência</span>
+          </div>
+        </div>
+
+        <div className="text-[10px] text-zinc-400 mt-1.5 drop-shadow-sm max-w-sm leading-tight">
+          Interação entre usuários • Compras no jogo (Inclui itens aleatórios)
+        </div>
+      </div>
+
+      {/* =========================================================================
+       * MODAL: Entrada Rápida (1-Click Teste para Desenvolvedor & Criador)
+       * ========================================================================= */}
+      {showQuickLoginModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-[#232527] border border-[#393b3d] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl text-white">
+            <div className="flex items-center justify-between border-b border-zinc-700/60 pb-3">
+              <div className="flex items-center gap-2">
+                <Zap className="w-4 h-4 text-amber-400" />
+                <h3 className="text-sm font-bold">Entrada Rápida</h3>
+              </div>
               <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full mt-2 py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-500 via-indigo-600 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white text-sm font-semibold shadow-lg shadow-indigo-600/25 active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+                onClick={() => setShowQuickLoginModal(false)}
+                className="text-zinc-400 hover:text-white p-1 rounded-lg cursor-pointer"
               >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Autenticando...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Entrar na Plataforma</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
+                <X className="w-4 h-4" />
               </button>
-            </form>
-
-            {/* Separador */}
-            <div className="relative my-6">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-zinc-800" />
-              </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-[#121217] px-3 text-zinc-500 font-medium">Novo por aqui?</span>
-              </div>
             </div>
 
-            {/* Botão Cadastre-se */}
-            <Link
-              href="/auth/register"
-              className="w-full py-3 px-4 rounded-xl border border-zinc-800 bg-zinc-900/60 hover:bg-zinc-800/80 hover:border-zinc-700 text-zinc-200 text-sm font-medium transition-all flex items-center justify-center gap-2 text-center"
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              Selecione uma conta de teste cadastrada para preencher e entrar instantaneamente:
+            </p>
+
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={() => handleQuickAccountSelect('buyer')}
+                className="w-full p-3 rounded-xl bg-[#2e3136] hover:bg-[#393b3d] border border-zinc-700 text-left transition-all flex items-center justify-between cursor-pointer group"
+              >
+                <div>
+                  <span className="font-bold text-xs text-white block group-hover:text-blue-400">
+                    Pedro Lucas (Comprador)
+                  </span>
+                  <span className="text-[10px] text-zinc-400 font-mono">
+                    pedroldima52@gmail.com
+                  </span>
+                </div>
+                <UserCheck className="w-4 h-4 text-zinc-400 group-hover:text-blue-400" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleQuickAccountSelect('creator')}
+                className="w-full p-3 rounded-xl bg-[#2e3136] hover:bg-[#393b3d] border border-zinc-700 text-left transition-all flex items-center justify-between cursor-pointer group"
+              >
+                <div>
+                  <span className="font-bold text-xs text-white block group-hover:text-emerald-400">
+                    Douglas (Criador UGC)
+                  </span>
+                  <span className="text-[10px] text-zinc-400 font-mono">
+                    douglas009nunes@gmail.com
+                  </span>
+                </div>
+                <UserCheck className="w-4 h-4 text-zinc-400 group-hover:text-emerald-400" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                handleSubmit();
+                setShowQuickLoginModal(false);
+              }}
+              className="w-full py-2.5 rounded-lg bg-white text-zinc-950 font-bold text-xs hover:bg-zinc-200 transition-colors cursor-pointer"
             >
-              <span>Criar uma nova conta grátis</span>
-              <Sparkles className="w-4 h-4 text-violet-400" />
-            </Link>
-          </div>
-
-          {/* Rodapé / Status */}
-          <div className="mt-8 text-center text-xs text-zinc-500">
-            Conectado com segurança ao Backend API Fastify • Proteção JWT 256-bit
+              Confirmar e Entrar
+            </button>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Lado Direito - Showcase Visual do Marketplace (Desktop) */}
-      <div className="hidden lg:flex flex-1 relative flex-col justify-between p-12 border-l border-zinc-800/60 overflow-hidden">
-        {/* Glow central */}
-        <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/10 via-violet-500/5 to-transparent pointer-events-none" />
-
-        {/* Topo do Showcase */}
-        <div className="relative z-10 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/30">
-              <ShoppingBag className="w-5 h-5" />
+      {/* =========================================================================
+       * MODAL: Código Único por E-mail
+       * ========================================================================= */}
+      {showEmailCodeModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-[#232527] border border-[#393b3d] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl text-white">
+            <div className="flex items-center justify-between border-b border-zinc-700/60 pb-3">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-blue-400" />
+                <h3 className="text-sm font-bold">Código de Acesso Rápido</h3>
+              </div>
+              <button
+                onClick={() => {
+                  setShowEmailCodeModal(false);
+                  setCodeSentSuccess(false);
+                }}
+                className="text-zinc-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div>
-              <p className="text-sm font-bold text-white tracking-wide">UGC CREATORS HUB</p>
-              <p className="text-xs text-zinc-400">Roblox 3D Asset Ecosystem</p>
-            </div>
+
+            {codeSentSuccess ? (
+              <div className="p-3.5 rounded-xl bg-[#14301d] border border-[#235e35] text-[#7ee79d] text-xs space-y-1">
+                <span className="font-bold block">✓ Código de 6 dígitos enviado!</span>
+                <p className="text-[11px] text-zinc-300">
+                  Verifique a caixa de entrada do seu e-mail cadastrado para autorizar a sessão.
+                </p>
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  Digite seu e-mail para receber um código de login sem precisar da sua senha:
+                </p>
+
+                <div>
+                  <input
+                    type="email"
+                    value={codeEmailInput || identifier}
+                    onChange={(e) => setCodeEmailInput(e.target.value)}
+                    placeholder="nome@email.com"
+                    className="w-full h-10 px-3.5 rounded-lg bg-[#393b3d] text-white placeholder-[#8c9298] text-xs border border-transparent focus:border-zinc-400 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setCodeSentSuccess(true)}
+                  className="w-full py-2.5 rounded-lg bg-[#393b3d] hover:bg-[#484a4e] border border-zinc-400 text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Enviar Código
+                </button>
+              </>
+            )}
           </div>
-          <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 border border-indigo-500/20 text-indigo-300">
-            v1.0 API Ready
-          </span>
         </div>
+      )}
 
-        {/* 
-        <div className="relative z-10 max-w-lg my-auto space-y-6">
-          <img src="/login-img.jpg" alt="" />
+      {/* =========================================================================
+       * MODAL: Esqueceu a Senha ou Nome de Usuário
+       * ========================================================================= */}
+      {showForgotPasswordModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-[#232527] border border-[#393b3d] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl text-white">
+            <div className="flex items-center justify-between border-b border-zinc-700/60 pb-3">
+              <div className="flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-zinc-300" />
+                <h3 className="text-sm font-bold">Recuperar Conta</h3>
+              </div>
+              <button
+                onClick={() => setShowForgotPasswordModal(false)}
+                className="text-zinc-400 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-zinc-300 leading-relaxed">
+              Para recuperar seu acesso ao Marketplace Roblox, solicite ao administrador do sistema ou utilize
+              o seu e-mail cadastrado na plataforma.
+            </p>
+
+            <div className="p-3 rounded-xl bg-[#2e3136] border border-zinc-700 text-[11px] text-zinc-300">
+              💡 Dica de Teste: As contas padrão do sistema utilizam a senha <strong>123456</strong>.
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowForgotPasswordModal(false)}
+              className="w-full py-2 rounded-lg bg-white text-zinc-950 font-bold text-xs hover:bg-zinc-200 transition-colors cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
         </div>
- */}
-
-
-        {/* Rodapé do showcase */}
-        <div className="relative z-10 pt-6 border-t border-zinc-800/60 flex items-center justify-between text-xs text-zinc-500">
-          <span>© 2026 UGC Marketplace. Todos os direitos reservados.</span>
-          <span>Desenvolvido para criadores</span>
-        </div>
-      </div>
-
-
-    </main >
+      )}
+    </main>
   );
 }
 
@@ -305,8 +442,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen w-full flex items-center justify-center bg-[#09090b] text-zinc-400">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+        <div className="min-h-screen w-full flex items-center justify-center bg-black text-white">
+          <Loader2 className="w-8 h-8 animate-spin text-zinc-400" />
         </div>
       }
     >
@@ -314,4 +451,3 @@ export default function LoginPage() {
     </Suspense>
   );
 }
-

@@ -36,6 +36,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (session.user && session.token) {
       setUser(session.user);
       setToken(session.token);
+      document.cookie = `ugc_auth_token=${session.token}; path=/; max-age=86400; SameSite=Lax`;
+      document.cookie = `ugc_auth_role=${session.user.role}; path=/; max-age=86400; SameSite=Lax`;
     }
     setIsLoading(false);
   }, []);

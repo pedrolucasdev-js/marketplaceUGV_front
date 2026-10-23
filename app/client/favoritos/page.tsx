@@ -27,6 +27,9 @@ import {
   RobloxAvatarPlaceholder,
   CartItem,
 } from '../produtos_view/page';
+import { formatBRL, formatRobux, brlToRobux } from '@/lib/currency';
+import { ProductCard } from '@/components/product/product-card';
+import { CurrencySwitcher } from '@/components/currency/currency-switcher';
 
 export default function FavoritosPage() {
   const router = useRouter();
@@ -54,7 +57,14 @@ export default function FavoritosPage() {
     try {
       const saved = localStorage.getItem('ugc_favorites_ids');
       if (saved) {
-        setFavoriteIds(JSON.parse(saved));
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const realIds = parsed.filter((id: number) => Number(id) < 9000);
+          setFavoriteIds(realIds);
+          localStorage.setItem('ugc_favorites_ids', JSON.stringify(realIds));
+        } else {
+          setFavoriteIds([]);
+        }
       } else {
         setFavoriteIds([]);
       }
@@ -174,6 +184,9 @@ export default function FavoritosPage() {
               />
             </div>
 
+            {/* Seletor Dólar / Real */}
+            <CurrencySwitcher />
+
             {/* Meus Pedidos */}
             <Link
               href="/client/pedidos"
@@ -272,68 +285,17 @@ export default function FavoritosPage() {
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-x-4 gap-y-6">
-            {filteredFavorites.map((product) => {
-              const creatorName =
-                product.creator?.username ||
-                (user && product.creator_id === user.user_id ? user.username : 'Criador UGC');
-
-              return (
-                <div key={product.item_id} className="group flex flex-col">
-                  {/* Card Quadrado Estilo Roblox */}
-                  <div className="relative aspect-square w-full rounded-2xl bg-[#f2f4f5] overflow-hidden flex items-center justify-center p-2.5 transition-colors group-hover:bg-[#e8eaed]">
-                    {/* Botão de Remover dos Favoritos */}
-                    <button
-                      onClick={() => removeFavorite(product.item_id)}
-                      className="absolute top-2 right-2 w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center shadow-xs transition-all z-10 hover:scale-105 cursor-pointer"
-                      title="Remover dos favoritos"
-                    >
-                      <Heart className="w-3.5 h-3.5 fill-white" />
-                    </button>
-
-                    {/* Botão de Adicionar ao Carrinho */}
-                    <button
-                      onClick={() => addToCart(product)}
-                      className="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-[#00a2ff] text-white flex items-center justify-center shadow-sm transition-all z-10 opacity-90 hover:opacity-100 hover:scale-105 cursor-pointer"
-                      title="Adicionar ao carrinho"
-                    >
-                      <ShoppingCart className="w-3.5 h-3.5" />
-                    </button>
-
-                    {product.thumbnail_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={resolveFileUrl(product.thumbnail_url)}
-                        alt={product.title}
-                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200 drop-shadow-sm"
-                      />
-                    ) : (
-                      <RobloxAvatarPlaceholder />
-                    )}
-                  </div>
-
-                  {/* Informações do Item */}
-                  <div className="pt-2 flex flex-col space-y-0.5">
-                    <h3
-                      className="text-xs font-semibold text-[#191919] leading-tight line-clamp-1 group-hover:text-[#00a2ff] transition-colors"
-                      title={product.title}
-                    >
-                      {product.title}
-                    </h3>
-                    <div className="flex items-center gap-1 text-[11px] text-[#656668] truncate">
-                      <span>De</span>
-                      <span className="font-medium text-[#393b3d] truncate">{creatorName}</span>
-                      <RobloxVerifiedBadge />
-                    </div>
-                    <div className="flex items-center justify-between pt-0.5">
-                      <div className="flex items-center gap-1 text-xs font-bold text-[#191919]">
-                        <RobuxIcon className="w-3.5 h-3.5 text-[#191919]" />
-                        <span>{Number(product.price).toLocaleString('pt-BR')}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {filteredFavorites.map((product) => (
+              <ProductCard
+                key={product.item_id}
+                product={product}
+                currentUserId={user?.user_id}
+                currentUsername={user?.username}
+                onAddToCart={(p) => addToCart(p)}
+                isFavorite={true}
+                onToggleFavorite={(id) => removeFavorite(id)}
+              />
+            ))}
           </div>
         )}
       </main>
@@ -384,9 +346,11 @@ export default function FavoritosPage() {
                       <h4 className="font-semibold text-xs text-[#191919] truncate">
                         {product.title}
                       </h4>
-                      <div className="flex items-center gap-1 text-xs font-bold text-[#191919] mt-0.5">
-                        <RobuxIcon className="w-3.5 h-3.5" />
-                        <span>{(Number(product.price) * quantity).toLocaleString('pt-BR')}</span>
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#191919] mt-0.5">
+                        <span>{formatBRL(Number(product.price) * quantity)}</span>
+                        <span className="text-[10px] font-normal text-zinc-500">
+                          (≈ {formatRobux(brlToRobux(Number(product.price) * quantity))})
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -398,9 +362,11 @@ export default function FavoritosPage() {
               <div className="p-4 border-t border-zinc-200 bg-[#f8f9fa] space-y-3">
                 <div className="flex items-center justify-between text-sm font-black text-[#191919]">
                   <span>Total:</span>
-                  <div className="flex items-center gap-1.5">
-                    <RobuxIcon className="w-4 h-4" />
-                    <span>{totalCartPrice.toLocaleString('pt-BR')} Robux</span>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-base">{formatBRL(totalCartPrice)}</span>
+                    <span className="text-xs text-zinc-500 font-semibold">
+                      (≈ {formatRobux(brlToRobux(totalCartPrice))})
+                    </span>
                   </div>
                 </div>
                 <Link

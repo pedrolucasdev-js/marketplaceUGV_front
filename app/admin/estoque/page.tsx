@@ -53,6 +53,8 @@ import {
   CreateProductPayload,
   UpdateProductPayload,
 } from '@/lib/api';
+import { formatBRL, formatRobux, brlToRobux } from '@/lib/currency';
+import { generate3DThumbnailBlob, isFormatRenderable3D } from '@/lib/thumbnail-generator';
 
 // Robux Icon
 export function RobuxIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
@@ -87,37 +89,37 @@ const STATUS_CONFIG: Record<
 > = {
   published: {
     label: 'Publicado (Disponível)',
-    bg: 'bg-emerald-500/10',
-    text: 'text-emerald-400',
-    border: 'border-emerald-500/30',
+    bg: 'bg-emerald-50',
+    text: 'text-emerald-700',
+    border: 'border-emerald-200',
     icon: CheckCircle2,
   },
   draft: {
     label: 'Rascunho (Pausado)',
-    bg: 'bg-zinc-800',
-    text: 'text-zinc-400',
-    border: 'border-zinc-700',
+    bg: 'bg-slate-100',
+    text: 'text-slate-600',
+    border: 'border-slate-200',
     icon: Clock,
   },
   pending_review: {
     label: 'Em Revisão Roblox',
-    bg: 'bg-amber-500/10',
-    text: 'text-amber-400',
-    border: 'border-amber-500/30',
+    bg: 'bg-amber-50',
+    text: 'text-amber-700',
+    border: 'border-amber-200',
     icon: AlertCircle,
   },
   rejected: {
     label: 'Rejeitado / Pendência',
-    bg: 'bg-red-500/10',
-    text: 'text-red-400',
-    border: 'border-red-500/30',
+    bg: 'bg-rose-50',
+    text: 'text-rose-700',
+    border: 'border-rose-200',
     icon: PackageX,
   },
   archived: {
     label: 'Arquivado (Fora)',
-    bg: 'bg-purple-500/10',
-    text: 'text-purple-400',
-    border: 'border-purple-500/30',
+    bg: 'bg-purple-50',
+    text: 'text-purple-700',
+    border: 'border-purple-200',
     icon: Archive,
   },
 };
@@ -221,7 +223,7 @@ export default function AdminEstoquePage() {
         prev.map((p) => (p.item_id === quickPriceProduct.item_id ? res.data : p))
       );
       setQuickPriceProduct(null);
-      showToast(`Preço de "${quickPriceProduct.title}" atualizado para ${priceNum} Robux!`);
+      showToast(`Preço de "${quickPriceProduct.title}" atualizado para ${formatBRL(priceNum)} (≈ ${formatRobux(brlToRobux(priceNum))})!`);
     } catch (err: unknown) {
       const error = err as { message?: string };
       alert(`Erro ao atualizar preço: ${error.message || 'Erro desconhecido'}`);
@@ -251,24 +253,25 @@ export default function AdminEstoquePage() {
     const paused = products.filter((p) => p.status === 'draft').length;
     const review = products.filter((p) => p.status === 'pending_review').length;
     const with3D = products.filter((p) => Boolean(p.model_3d_url)).length;
-    const totalRobuxValue = products.reduce((acc, p) => acc + Number(p.price || 0), 0);
-    return { total, published, paused, review, with3D, totalRobuxValue };
+    const totalBRLValue = products.reduce((acc, p) => acc + Number(p.price || 0), 0);
+    const totalRobuxValue = brlToRobux(totalBRLValue);
+    return { total, published, paused, review, with3D, totalBRLValue, totalRobuxValue };
   }, [products]);
 
   return (
-    <div className="min-h-screen bg-[#09090b] text-zinc-100 flex flex-col bg-mesh-pattern">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans antialiased">
       {/* Toast Flutuante */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
-          <div className="px-4 py-2.5 rounded-xl bg-zinc-900 border border-indigo-500/40 text-indigo-200 text-xs font-semibold shadow-2xl flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-400" />
+          <div className="px-4 py-2.5 rounded-xl bg-white border border-indigo-200 text-indigo-900 text-xs font-semibold shadow-xl flex items-center gap-2">
+            <Check className="w-4 h-4 text-emerald-600" />
             <span>{toastMessage}</span>
           </div>
         </div>
       )}
 
       {/* Header Superior */}
-      <header className="border-b border-zinc-800/80 bg-zinc-950/80 backdrop-blur-md sticky top-0 z-30">
+      <header className="border-b border-slate-200 bg-white/90 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/20">
@@ -276,17 +279,14 @@ export default function AdminEstoquePage() {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-white tracking-tight">Gestão de Estoque</span>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                  UGC Roblox
-                </span>
+                <span className="font-bold text-slate-900 tracking-tight">Gestão de Estoque</span>
               </div>
-              <div className="flex items-center gap-1 text-[11px] text-zinc-400">
-                <Link href="/admin/dashboard" className="hover:text-zinc-200 transition-colors">
+              <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                <Link href="/admin/dashboard" className="hover:text-slate-900 transition-colors">
                   Dashboard
                 </Link>
-                <ChevronRight className="w-3 h-3 text-zinc-600" />
-                <span className="text-indigo-400 font-medium">Controle de Produtos & Modelos 3D</span>
+                <ChevronRight className="w-3 h-3 text-slate-400" />
+                <span className="text-indigo-600 font-medium">Controle de Produtos & Modelos 3D</span>
               </div>
             </div>
           </div>
@@ -294,46 +294,42 @@ export default function AdminEstoquePage() {
           <div className="flex items-center gap-3">
             <Link
               href="/admin/categorias"
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-zinc-200 border border-white/10 flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition-colors shadow-xs"
             >
-              <FolderPlus className="w-4 h-4 text-indigo-400" />
+              <FolderPlus className="w-4 h-4 text-indigo-600" />
               <span className="hidden sm:inline">Categorias</span>
             </Link>
 
             <Link
               href="/client/home"
               target="_blank"
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-zinc-200 border border-white/10 flex items-center gap-1.5 transition-colors"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition-colors shadow-xs"
               title="Abrir Loja Pública do Catálogo"
             >
-              <ExternalLink className="w-4 h-4 text-zinc-400" />
+              <ExternalLink className="w-4 h-4 text-slate-500" />
               <span className="hidden sm:inline">Ver Loja</span>
             </Link>
 
-            <button
-              onClick={() => setIsCreateOpen(true)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30 flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+            <Link
+              href="/admin/produtos"
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm flex items-center gap-2 transition-all cursor-pointer active:scale-95"
             >
               <Plus className="w-4 h-4" />
-              <span>Cadastrar Produto & 3D</span>
-            </button>
+              <span>Tela de Cadastro & Edição</span>
+            </Link>
           </div>
         </div>
       </header>
-
       {/* Conteúdo Principal */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Banner Informativo */}
-        <div className="glass-card rounded-3xl p-6 sm:p-8 border border-white/10 relative overflow-hidden">
+
+
+        <div className="rounded-3xl p-6 sm:p-8 border border-indigo-100 bg-gradient-to-r from-indigo-50/70 via-white to-purple-50/40 shadow-xs relative overflow-hidden">
           <div className="relative z-10 max-w-2xl space-y-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-400 text-xs font-semibold border border-indigo-500/20">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Itens com Arquivos 3D Roblox (.rbxm / .obj)</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
               Estoque Geral & Modelos 3D para Download
             </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               Gerencie seus produtos, anexe arquivos 3D do Roblox (.rbxm, .rbxmx, .obj, .fbx, .glb)
               para os compradores baixarem após a compra, ajuste preços e controle a visibilidade no Mercado.
             </p>
@@ -342,90 +338,93 @@ export default function AdminEstoquePage() {
 
         {/* Alerta de Erro de Conexão */}
         {errorMessage && (
-          <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-300 text-xs flex items-center justify-between">
+          <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
               <span>{errorMessage}</span>
             </div>
             <button
               onClick={loadData}
-              className="px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 font-bold cursor-pointer"
+              className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 font-bold cursor-pointer transition-colors"
             >
               Tentar Novamente
             </button>
           </div>
         )}
 
-        {/* 4 Cards de Métricas */}
+        {/* 5 Cards de Métricas */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-          <div className="glass-card rounded-2xl p-4 border border-white/10 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
               <Boxes className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-zinc-400 font-medium block">Total Itens</span>
-              <span className="text-xl font-black text-white">{metrics.total}</span>
+              <span className="text-[11px] text-slate-500 font-medium block">Total Itens</span>
+              <span className="text-xl font-black text-slate-900">{metrics.total}</span>
             </div>
           </div>
 
-          <div className="glass-card rounded-2xl p-4 border border-white/10 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
               <CheckCircle2 className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-zinc-400 font-medium block">Publicados (No Ar)</span>
-              <span className="text-xl font-black text-emerald-400">{metrics.published}</span>
+              <span className="text-[11px] text-slate-500 font-medium block">Publicados (No Ar)</span>
+              <span className="text-xl font-black text-emerald-600">{metrics.published}</span>
             </div>
           </div>
 
-          <div className="glass-card rounded-2xl p-4 border border-white/10 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-zinc-800 border border-zinc-700 text-zinc-400 flex items-center justify-center shrink-0">
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 flex items-center justify-center shrink-0">
               <Clock className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-zinc-400 font-medium block">Pausados (Rascunho)</span>
-              <span className="text-xl font-black text-zinc-300">{metrics.paused}</span>
+              <span className="text-[11px] text-slate-500 font-medium block">Pausados (Rascunho)</span>
+              <span className="text-xl font-black text-slate-700">{metrics.paused}</span>
             </div>
           </div>
 
-          <div className="glass-card rounded-2xl p-4 border border-white/10 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-cyan-600/20 border border-cyan-500/30 text-cyan-400 flex items-center justify-center shrink-0">
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-100 text-cyan-600 flex items-center justify-center shrink-0">
               <FileCode2 className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-zinc-400 font-medium block">Com Modelo 3D</span>
-              <span className="text-xl font-black text-cyan-300">{metrics.with3D}</span>
+              <span className="text-[11px] text-slate-500 font-medium block">Com Modelo 3D</span>
+              <span className="text-xl font-black text-cyan-700">{metrics.with3D}</span>
             </div>
           </div>
 
-          <div className="glass-card rounded-2xl p-4 border border-white/10 flex items-center gap-3 col-span-2 lg:col-span-1">
-            <div className="w-10 h-10 rounded-xl bg-amber-600/20 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
-              <RobuxIcon className="w-5 h-5" />
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3 col-span-2 lg:col-span-1">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+              <DollarSign className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-zinc-400 font-medium block">Valor em Robux</span>
-              <span className="text-xl font-black text-amber-400">
-                {metrics.totalRobuxValue.toLocaleString('pt-BR')}
+              <span className="text-[11px] text-slate-500 font-medium block">Valor em Catálogo (R$)</span>
+              <span className="text-xl font-black text-emerald-600">
+                {formatBRL(metrics.totalBRLValue)}
+              </span>
+              <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
+                ≈ {formatRobux(metrics.totalRobuxValue)}
               </span>
             </div>
           </div>
         </div>
 
         {/* Barra de Filtros e Busca */}
-        <div className="glass-card rounded-2xl p-4 border border-white/10 flex flex-col md:flex-row items-center justify-between gap-3">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-3">
           <div className="relative w-full md:max-w-md">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
               placeholder="Buscar por título, Asset ID ou descrição..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-[#121217] border border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 transition-all"
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"
             />
             {search && (
               <button
                 onClick={() => setSearch('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -435,11 +434,11 @@ export default function AdminEstoquePage() {
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-end">
             {/* Filtro de Status */}
             <div className="flex items-center gap-1.5">
-              <Filter className="w-3.5 h-3.5 text-zinc-500" />
+              <Filter className="w-3.5 h-3.5 text-slate-400" />
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="bg-[#121217] border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer transition-colors"
               >
                 <option value="all">Todos os Status</option>
                 <option value="published">Publicados (Em Estoque)</option>
@@ -453,7 +452,7 @@ export default function AdminEstoquePage() {
             <select
               value={assetTypeFilter}
               onChange={(e) => setAssetTypeFilter(e.target.value)}
-              className="bg-[#121217] border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer transition-colors"
             >
               <option value="all">Todas Categorias</option>
               <option value="hat">Chapéus & Cabelos</option>
@@ -468,31 +467,25 @@ export default function AdminEstoquePage() {
 
         {/* Tabela de Estoque */}
         {isLoading ? (
-          <div className="glass-card rounded-2xl p-12 border border-white/10 flex flex-col items-center justify-center text-zinc-400 gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+          <div className="bg-white rounded-2xl p-12 border border-slate-200 shadow-xs flex flex-col items-center justify-center text-slate-500 gap-3">
+            <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
             <span className="text-xs font-medium">Carregando itens de estoque...</span>
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="glass-card rounded-2xl p-12 border border-white/10 text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 text-zinc-500 flex items-center justify-center mx-auto">
+          <div className="bg-white rounded-2xl p-12 border border-slate-200 shadow-xs text-center space-y-3">
+            <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
               <Boxes className="w-7 h-7" />
             </div>
-            <h3 className="text-base font-bold text-white">Nenhum item encontrado no estoque</h3>
-            <p className="text-xs text-zinc-400 max-w-sm mx-auto">
+            <h3 className="text-base font-bold text-slate-900">Nenhum item encontrado no estoque</h3>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto">
               Não encontramos nenhum produto que coincida com a busca ou filtros selecionados.
             </p>
-            <button
-              onClick={() => setIsCreateOpen(true)}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer"
-            >
-              Cadastrar Novo Item
-            </button>
           </div>
         ) : (
-          <div className="glass-card rounded-2xl border border-white/10 overflow-hidden shadow-2xl">
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-[#121217] text-zinc-400 border-b border-white/10 uppercase tracking-wider font-semibold text-[11px]">
+                <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 uppercase tracking-wider font-semibold text-[11px]">
                   <tr>
                     <th className="py-3.5 px-4">Item & Miniatura</th>
                     <th className="py-3.5 px-4">Categoria / Tipo</th>
@@ -504,20 +497,24 @@ export default function AdminEstoquePage() {
                     <th className="py-3.5 px-4 text-right">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/5">
+                <tbody className="divide-y divide-slate-100">
                   {filteredProducts.map((product) => {
                     const statusCfg = STATUS_CONFIG[product.status] || STATUS_CONFIG.draft;
                     const StatusIcon = statusCfg.icon;
                     const isPublished = product.status === 'published';
                     const has3D = Boolean(product.model_3d_url);
-                    const imageSrc = resolveFileUrl(product.thumbnail_url);
+                    const imageSrc = resolveFileUrl(
+                      product.thumbnail_url ||
+                      product.image_front_url ||
+                      (Array.isArray(product.preview_images) ? product.preview_images[0] : null)
+                    );
 
                     return (
-                      <tr key={product.item_id} className="hover:bg-white/[0.02] transition-colors">
+                      <tr key={product.item_id} className="hover:bg-slate-50/80 transition-colors">
                         {/* Imagem + Título */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-xl bg-zinc-900 border border-white/10 overflow-hidden shrink-0 flex items-center justify-center p-1">
+                            <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1">
                               {imageSrc ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
@@ -526,14 +523,14 @@ export default function AdminEstoquePage() {
                                   className="w-full h-full object-contain"
                                 />
                               ) : (
-                                <Boxes className="w-6 h-6 text-zinc-600" />
+                                <Boxes className="w-6 h-6 text-slate-400" />
                               )}
                             </div>
                             <div className="min-w-0">
-                              <span className="font-bold text-white block truncate max-w-xs" title={product.title}>
+                              <span className="font-bold text-slate-900 block truncate max-w-xs" title={product.title}>
                                 {product.title}
                               </span>
-                              <span className="text-[10px] text-zinc-500 font-mono">
+                              <span className="text-[10px] text-slate-400 font-mono">
                                 ID: #{product.item_id} • {new Date(product.created_at).toLocaleDateString('pt-BR')}
                               </span>
                             </div>
@@ -543,11 +540,11 @@ export default function AdminEstoquePage() {
                         {/* Tipo de Ativo / Categoria */}
                         <td className="py-3.5 px-4">
                           <div className="space-y-0.5">
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/5 border border-white/10 text-zinc-300">
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 border border-slate-200 text-slate-700">
                               {product.category?.name || ASSET_TYPE_LABELS[product.asset_type] || product.asset_type}
                             </span>
                             {product.category && (
-                              <span className="block text-[10px] text-zinc-500 font-mono">
+                              <span className="block text-[10px] text-slate-400 font-mono">
                                 #{product.category.slug}
                               </span>
                             )}
@@ -558,7 +555,7 @@ export default function AdminEstoquePage() {
                         <td className="py-3.5 px-4">
                           {has3D ? (
                             <div className="inline-flex items-center gap-2">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono text-[11px] font-bold">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold">
                                 <FileCode2 className="w-3.5 h-3.5" />
                                 <span>.{product.model_3d_format || 'rbxm'}</span>
                               </span>
@@ -566,48 +563,48 @@ export default function AdminEstoquePage() {
                                 href={getDownload3DUrl(product.item_id)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition-colors"
+                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
                                 title={`Baixar modelo 3D (${product.model_3d_filename || 'arquivo.rbxm'})`}
                               >
                                 <Download className="w-3.5 h-3.5" />
                               </a>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-zinc-600 italic">Sem arquivo 3D</span>
+                            <span className="text-[11px] text-slate-400 italic">Sem arquivo 3D</span>
                           )}
                         </td>
 
                         {/* Preço com botão de ajuste rápido */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-2">
-                            <div className="flex items-center gap-1 font-bold text-white">
-                              <RobuxIcon className="w-3.5 h-3.5 text-indigo-400" />
-                              <span>{Number(product.price).toLocaleString('pt-BR')}</span>
-                            </div>
+                            <span className="font-bold text-slate-900">
+                              {formatBRL(product.price)}
+                            </span>
                             <button
                               onClick={() => {
                                 setQuickPriceProduct(product);
                                 setNewQuickPrice(String(product.price));
                               }}
-                              className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-white/5 transition-colors cursor-pointer"
+                              className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
                               title="Ajustar Preço Rápido"
                             >
                               <Edit3 className="w-3 h-3" />
                             </button>
                           </div>
-                          <span className="text-[10px] text-zinc-500">
-                            R$ {Number(product.price).toFixed(2)}
+                          <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
+                            <RobuxIcon className="w-2.5 h-2.5 text-slate-400" />
+                            <span>≈ {formatRobux(brlToRobux(product.price))}</span>
                           </span>
                         </td>
 
                         {/* Roblox Asset ID */}
-                        <td className="py-3.5 px-4 font-mono text-zinc-400">
+                        <td className="py-3.5 px-4 font-mono text-slate-500">
                           {product.roblox_asset_id ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[11px]">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] text-slate-700">
                               <span>{product.roblox_asset_id}</span>
                             </span>
                           ) : (
-                            <span className="text-zinc-600">—</span>
+                            <span className="text-slate-300">—</span>
                           )}
                         </td>
 
@@ -625,11 +622,10 @@ export default function AdminEstoquePage() {
                         <td className="py-3.5 px-4 text-center">
                           <button
                             onClick={() => handleToggleStatus(product)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                              isPublished
-                                ? 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-500/30'
-                                : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 border border-zinc-700'
-                            }`}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isPublished
+                              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200'
+                              }`}
                             title={
                               isPublished
                                 ? 'Clique para pausar as vendas deste item'
@@ -638,12 +634,12 @@ export default function AdminEstoquePage() {
                           >
                             {isPublished ? (
                               <>
-                                <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                                <Eye className="w-3.5 h-3.5 text-emerald-600" />
                                 <span>No Ar</span>
                               </>
                             ) : (
                               <>
-                                <EyeOff className="w-3.5 h-3.5 text-zinc-500" />
+                                <EyeOff className="w-3.5 h-3.5 text-slate-500" />
                                 <span>Pausado</span>
                               </>
                             )}
@@ -653,17 +649,17 @@ export default function AdminEstoquePage() {
                         {/* Ações */}
                         <td className="py-3.5 px-4 text-right">
                           <div className="inline-flex items-center gap-1.5">
-                            <button
-                              onClick={() => setEditingProduct(product)}
-                              className="p-1.5 rounded-lg text-indigo-400 hover:text-white hover:bg-indigo-500/10 transition-colors cursor-pointer"
-                              title="Editar Produto Completo"
+                            <Link
+                              href={`/admin/produtos?codigo=${product.item_id}`}
+                              className="p-1.5 rounded-lg text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 transition-colors cursor-pointer"
+                              title="Alterar na Tela de Cadastro de Produtos"
                             >
                               <Edit3 className="w-4 h-4" />
-                            </button>
+                            </Link>
 
                             <button
                               onClick={() => handleDeleteProduct(product)}
-                              className="p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                               title="Excluir Produto"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -682,52 +678,57 @@ export default function AdminEstoquePage() {
 
       {/* Modal de Ajuste Rápido de Preço */}
       {quickPriceProduct && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card rounded-2xl border border-white/10 max-w-sm w-full p-5 space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <DollarSign className="w-4 h-4 text-indigo-400" />
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <DollarSign className="w-4 h-4 text-indigo-600" />
                 <span>Ajustar Preço do Item</span>
               </h3>
               <button
                 onClick={() => setQuickPriceProduct(null)}
-                className="text-zinc-400 hover:text-white cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-zinc-400">
-              Produto: <strong className="text-white">{quickPriceProduct.title}</strong>
+            <p className="text-xs text-slate-500">
+              Produto: <strong className="text-slate-900">{quickPriceProduct.title}</strong>
             </p>
 
             <div>
-              <label className="text-xs font-semibold text-zinc-300 block mb-1">
-                Novo Preço (Robux) *
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Novo Preço em Reais (R$) *
               </label>
               <div className="relative">
-                <RobuxIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-600">
+                  R$
+                </span>
                 <input
                   type="number"
-                  min="1"
-                  step="any"
+                  min="0.01"
+                  step="0.01"
                   value={newQuickPrice}
                   onChange={(e) => setNewQuickPrice(e.target.value)}
-                  className="w-full bg-[#121217] border border-white/10 rounded-xl pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-mono"
                 />
               </div>
+              <span className="text-[11px] text-slate-400 mt-1 block">
+                ≈ {formatRobux(brlToRobux(newQuickPrice))} (Taxa: R$ 1,00 = 20 Robux)
+              </span>
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setQuickPriceProduct(null)}
-                className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 cursor-pointer transition-colors"
               >
                 Cancelar
               </button>
               <button
                 onClick={handleSaveQuickPrice}
-                className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all cursor-pointer shadow-xs"
               >
                 Salvar Preço
               </button>
@@ -797,8 +798,8 @@ export function ProductFormModal({
     Array.isArray(product?.tags)
       ? product.tags.join(', ')
       : typeof product?.tags === 'string'
-      ? product.tags
-      : 'roblox, ugc, 3d'
+        ? product.tags
+        : 'roblox, ugc, 3d'
   );
 
   // Imagem Principal / Miniatura do Produto
@@ -820,6 +821,7 @@ export function ProductFormModal({
   const [model3DFormat, setModel3DFormat] = useState(product?.model_3d_format || '');
   const [model3DFilesize, setModel3DFilesize] = useState<number | null>(product?.model_3d_filesize || null);
   const [isUploading3D, setIsUploading3D] = useState(false);
+  const [isGenerating3DThumb, setIsGenerating3DThumb] = useState(false);
   const [model3DUploadError, setModel3DUploadError] = useState<string | null>(null);
 
   // Carrega categorias do banco de dados
@@ -835,7 +837,7 @@ export function ProductFormModal({
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [product]);
 
   // Ao selecionar uma categoria, ajusta automaticamente o asset_type sugerido
@@ -877,6 +879,30 @@ export function ProductFormModal({
     }
   };
 
+  // Renderiza a thumbnail 3D estática estilo Roblox a partir do modelo enviado
+  const handleGenerate3DThumbnail = async (urlToUse?: string, formatToUse?: string) => {
+    const targetUrl = urlToUse || model3DUrl;
+    const targetFormat = formatToUse || model3DFormat;
+    if (!targetUrl) return;
+
+    try {
+      setIsGenerating3DThumb(true);
+      setModel3DUploadError(null);
+      const blob = await generate3DThumbnailBlob(targetUrl, targetFormat);
+      const file = new File([blob], `thumb_3d_${Date.now()}.png`, { type: 'image/png' });
+      const res = await uploadImage(file);
+      setThumbnailUrl(res.url);
+      if (!imageFrontUrl) {
+        setImageFrontUrl(res.url);
+      }
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      setModel3DUploadError(e.message || 'Falha ao gerar miniatura 3D.');
+    } finally {
+      setIsGenerating3DThumb(false);
+    }
+  };
+
   // Upload de Modelo 3D Roblox (.rbxm, .rbxmx, .obj, .fbx, .glb, .zip)
   const handle3DFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -890,6 +916,9 @@ export function ProductFormModal({
       setModel3DFilename(res.filename);
       setModel3DFormat(res.format);
       setModel3DFilesize(res.filesize);
+
+      // Gera automaticamente a miniatura 3D estilo Roblox
+      handleGenerate3DThumbnail(res.url, res.format);
     } catch (err: unknown) {
       const e = err as { message?: string };
       setModel3DUploadError(e.message || 'Falha ao enviar modelo 3D Roblox.');
@@ -982,413 +1011,6 @@ export function ProductFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="glass-card rounded-3xl border border-white/10 max-w-xl w-full p-6 space-y-5 relative shadow-2xl my-8">
-        <button
-          onClick={onClose}
-          className="absolute right-4 top-4 p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 text-[10px] font-bold uppercase tracking-wider mb-1">
-            <Boxes className="w-3 h-3" />
-            <span>{product ? 'Editar Produto & 3D' : 'Novo Produto UGC & 3D'}</span>
-          </div>
-          <h3 className="text-xl font-bold text-white">
-            {product ? 'Alterar Dados e Arquivos 3D' : 'Cadastrar Item no Estoque'}
-          </h3>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            Anexe imagem de miniatura e o arquivo do objeto 3D Roblox (.rbxm / .obj) para entrega aos clientes.
-          </p>
-        </div>
-
-        {error && (
-          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Título */}
-          <div>
-            <label className="text-xs font-semibold text-zinc-300 block mb-1">
-              Título do Produto *
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex: Espada Katana Celestial 3D"
-              className="w-full bg-[#121217] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-
-          {/* Categoria do Banco & Tipo de Ativo */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-zinc-300 block mb-1">
-                Categoria (Tabela do Banco) *
-              </label>
-              <select
-                value={categoryId !== null ? String(categoryId) : ''}
-                onChange={(e) => handleCategorySelect(e.target.value)}
-                className="w-full bg-[#121217] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                {categories.length === 0 ? (
-                  <option value="">Carregando categorias...</option>
-                ) : (
-                  categories.map((cat) => (
-                    <option key={cat.category_id} value={cat.category_id}>
-                      {cat.name}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-zinc-300 block mb-1">
-                Tipo de Ativo Roblox *
-              </label>
-              <select
-                value={assetType}
-                onChange={(e) => setAssetType(e.target.value as AssetType)}
-                className="w-full bg-[#121217] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="hat">Chapéu / Cabeça</option>
-                <option value="shirt">Camisa / Tronco</option>
-                <option value="pants">Calça / Pernas</option>
-                <option value="accessory">Acessório / Armas</option>
-                <option value="gear">Equipamento (Gear)</option>
-                <option value="other">Outro / Modelo 3D</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Preço e Status */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-zinc-300 block mb-1">
-                Preço (Robux / BRL) *
-              </label>
-              <input
-                type="number"
-                min="0.01"
-                step="any"
-                required
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="150"
-                className="w-full bg-[#121217] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-zinc-300 block mb-1">
-                Status no Catálogo
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as ProductStatus)}
-                className="w-full bg-[#121217] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="published">Publicado (Disponível na Loja)</option>
-                <option value="draft">Rascunho (Pausado)</option>
-                <option value="pending_review">Em Revisão Roblox</option>
-                <option value="archived">Arquivado (Inativo)</option>
-              </select>
-            </div>
-          </div>
-
-          {/* =========================================================================
-           * MULTI-ÂNGULO: FOTOS DO ITEM (FRENTE, COSTAS, LADO ESQUERDO, LADO DIREITO)
-           * ========================================================================= */}
-          <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <label className="text-xs font-bold text-zinc-100 flex items-center gap-1.5">
-                  <Camera className="w-4 h-4 text-indigo-400" />
-                  <span>Fotos do Item em 4 Ângulos (Catálogo 3D)</span>
-                </label>
-                <p className="text-[11px] text-zinc-400 mt-0.5">
-                  Adicione fotos de Frente, Costas, Lado Esquerdo e Lado Direito para rotação e visualização no catálogo.
-                </p>
-              </div>
-            </div>
-
-            {angleUploadError && (
-              <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs">
-                {angleUploadError}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-              {[
-                {
-                  key: 'front' as const,
-                  label: 'Frente (Capa)',
-                  url: imageFrontUrl,
-                  setUrl: (u: string) => {
-                    setImageFrontUrl(u);
-                    setThumbnailUrl(u);
-                  },
-                },
-                {
-                  key: 'back' as const,
-                  label: 'Costas',
-                  url: imageBackUrl,
-                  setUrl: setImageBackUrl,
-                },
-                {
-                  key: 'left' as const,
-                  label: 'Lado Esquerdo',
-                  url: imageLeftUrl,
-                  setUrl: setImageLeftUrl,
-                },
-                {
-                  key: 'right' as const,
-                  label: 'Lado Direito',
-                  url: imageRightUrl,
-                  setUrl: setImageRightUrl,
-                },
-              ].map((cfg) => {
-                const isUploadingThis = uploadingAngle === cfg.key;
-                return (
-                  <div
-                    key={cfg.key}
-                    className="rounded-xl border border-white/10 bg-zinc-900/80 p-2.5 flex flex-col space-y-2"
-                  >
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-semibold text-zinc-300">{cfg.label}</span>
-                      {cfg.url && (
-                        <button
-                          type="button"
-                          onClick={() => cfg.setUrl('')}
-                          className="text-zinc-500 hover:text-red-400 text-[10px] cursor-pointer"
-                        >
-                          Remover
-                        </button>
-                      )}
-                    </div>
-
-                    {cfg.url ? (
-                      <div className="w-full h-24 rounded-lg bg-black/40 border border-white/10 overflow-hidden flex items-center justify-center p-1 relative group">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={resolveFileUrl(cfg.url)}
-                          alt={cfg.label}
-                          className="w-full h-full object-contain"
-                        />
-                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-emerald-500/80 text-[9px] font-bold text-white">
-                          ✓
-                        </span>
-                      </div>
-                    ) : (
-                      <label className="w-full h-24 rounded-lg border-2 border-dashed border-white/15 hover:border-indigo-500/50 hover:bg-indigo-500/5 transition-all flex flex-col items-center justify-center p-2 text-center cursor-pointer">
-                        {isUploadingThis ? (
-                          <div className="flex flex-col items-center gap-1 text-indigo-400">
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span className="text-[10px]">Enviando...</span>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col items-center gap-1 text-zinc-400 hover:text-zinc-200">
-                            <UploadCloud className="w-5 h-5 text-zinc-400" />
-                            <span className="text-[10px] font-medium leading-tight">
-                              Anexar {cfg.label}
-                            </span>
-                            <span className="text-[9px] text-zinc-600">PNG / JPG</span>
-                          </div>
-                        )}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          disabled={uploadingAngle !== null}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) handleAngleUpload(cfg.key, file);
-                          }}
-                          className="hidden"
-                        />
-                      </label>
-                    )}
-
-                    <input
-                      type="text"
-                      value={cfg.url}
-                      onChange={(e) => cfg.setUrl(e.target.value)}
-                      placeholder="Ou cole URL..."
-                      className="w-full bg-[#121217] border border-white/5 rounded-lg px-2 py-1 text-[10px] text-zinc-300 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* =========================================================================
-           * CAMPO DE UPLOAD: MODELO 3D ROBLOX (.rbxm, .rbxmx, .obj, .fbx, .glb, .zip)
-           * ========================================================================= */}
-          <div className="p-3.5 rounded-2xl bg-emerald-500/[0.03] border border-emerald-500/20 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                <FileCode2 className="w-4 h-4 text-emerald-400" />
-                <span>Arquivo do Objeto 3D Roblox (.rbxm, .obj, .fbx, .zip)</span>
-              </label>
-              {model3DUrl && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setModel3DUrl('');
-                    setModel3DFilename('');
-                    setModel3DFormat('');
-                    setModel3DFilesize(null);
-                  }}
-                  className="text-[11px] text-zinc-400 hover:text-red-400 cursor-pointer"
-                >
-                  Remover
-                </button>
-              )}
-            </div>
-
-            <p className="text-[11px] text-zinc-400">
-              Este arquivo 3D ficará disponível para download imediato do comprador na tela de pedidos.
-            </p>
-
-            {model3DUrl ? (
-              <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-zinc-900 border border-emerald-500/30">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0 font-mono font-bold text-xs uppercase">
-                    .{model3DFormat || '3D'}
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs text-white font-bold block truncate">
-                      {model3DFilename || 'modelo_roblox.rbxm'}
-                    </span>
-                    <span className="text-[10px] text-emerald-400 font-mono">
-                      ✓ Pronto para download {model3DFilesize ? `• ${(model3DFilesize / 1024).toFixed(1)} KB` : ''}
-                    </span>
-                  </div>
-                </div>
-
-                <a
-                  href={resolveFileUrl(model3DUrl)}
-                  download={model3DFilename || 'modelo.rbxm'}
-                  className="p-2 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 transition-colors shrink-0"
-                  title="Testar download do arquivo"
-                >
-                  <Download className="w-4 h-4" />
-                </a>
-              </div>
-            ) : (
-              <div>
-                <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-emerald-500/30 rounded-xl hover:border-emerald-500 hover:bg-emerald-500/5 transition-all cursor-pointer">
-                  {isUploading3D ? (
-                    <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Enviando arquivo 3D Roblox...</span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center py-2 text-center">
-                      <UploadCloud className="w-6 h-6 text-emerald-400 mb-1" />
-                      <p className="text-xs text-zinc-200 font-semibold">
-                        Clique para anexar o Objeto 3D do Roblox
-                      </p>
-                      <p className="text-[10px] text-zinc-400">
-                        Formatos aceitos: .rbxm, .rbxmx, .obj, .fbx, .glb, .zip (até 100MB)
-                      </p>
-                    </div>
-                  )}
-                  <input
-                    type="file"
-                    accept=".rbxm,.rbxmx,.obj,.fbx,.glb,.gltf,.zip,.blend"
-                    disabled={isUploading3D}
-                    onChange={handle3DFileChange}
-                    className="hidden"
-                  />
-                </label>
-                {model3DUploadError && (
-                  <p className="text-[11px] text-red-400 mt-1">{model3DUploadError}</p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Roblox Asset ID */}
-          <div>
-            <label className="text-xs font-semibold text-zinc-300 block mb-1">
-              Roblox Asset ID (Opcional - ID no catálogo da Roblox)
-            </label>
-            <input
-              type="text"
-              value={robloxAssetId}
-              onChange={(e) => setRobloxAssetId(e.target.value)}
-              placeholder="Ex: 1839201948"
-              className="w-full bg-[#121217] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white font-mono placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-
-          {/* Descrição */}
-          <div>
-            <label className="text-xs font-semibold text-zinc-300 block mb-1">
-              Descrição do Item
-            </label>
-            <textarea
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Descreva o item 3D, rigging, polígonos e instruções para os compradores no Roblox Studio..."
-              className="w-full bg-[#121217] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500 resize-none"
-            />
-          </div>
-
-          {/* Tags */}
-          <div>
-            <label className="text-xs font-semibold text-zinc-300 block mb-1">
-              Tags (Separadas por vírgula)
-            </label>
-            <input
-              type="text"
-              value={tags}
-              onChange={(e) => setTags(e.target.value)}
-              placeholder="roblox, ugc, anime, espada, 3d"
-              className="w-full bg-[#121217] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-
-          {/* Botões do Rodapé */}
-          <div className="pt-3 flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isSubmitting || isUploadingImage || isUploading3D}
-              className="px-4 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-white cursor-pointer"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting || isUploadingImage || isUploading3D}
-              className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Salvando Produto...</span>
-                </>
-              ) : (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>{product ? 'Salvar Alterações' : 'Cadastrar no Estoque'}</span>
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+    <></>
   );
 }
