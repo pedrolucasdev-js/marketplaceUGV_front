@@ -5,6 +5,7 @@ export interface User {
   avatar_url?: string | null;
   roblox_user_id?: string | null;
   role: 'buyer' | 'creator' | 'admin';
+  masterrole?: boolean;
   status: 'active' | 'suspended' | 'banned';
   bio?: string | null;
   banner_url?: string | null;
@@ -76,16 +77,38 @@ export function resolveFileUrl(url?: string | null): string {
   return `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
-/**
- * Retorna o link direto para download do modelo 3D do produto
- */
-export function getDownload3DUrl(productId: number): string {
-  return `${API_BASE_URL}/api/products/${productId}/download-3d`;
+export function getDownload3DUrl(
+  productId: number,
+  options?: {
+    fileIndex?: number;
+    filename?: string;
+    token?: string;
+  }
+): string {
+  const params = new URLSearchParams();
+  const token =
+    options?.token ||
+    (typeof window !== 'undefined' ? localStorage.getItem('ugc_auth_token') : null);
+
+  if (token) {
+    params.set('token', token);
+  }
+  if (options?.fileIndex !== undefined) {
+    params.set('fileIndex', String(options.fileIndex));
+  }
+  if (options?.filename) {
+    params.set('filename', options.filename);
+  }
+
+  const query = params.toString();
+  return `${API_BASE_URL}/api/products/${productId}/download-3d${query ? `?${query}` : ''}`;
 }
 
 /**
  * Faz requisições HTTP seguras para a API do backend
  */
+export const AUTH_SESSION_REJECTED = 'ugc-auth-session-rejected';
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {});
   if (options.body && !headers.has('Content-Type') && !(options.body instanceof FormData)) {
@@ -128,6 +151,14 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== 'undefined' &&
+        (endpoint === '/api/auth/me' || endpoint.startsWith('/api/chat/'))) {
+      const currentToken = localStorage.getItem('ugc_auth_token');
+      if (currentToken && headers.get('Authorization') === `Bearer ${currentToken}`) {
+        clearAuthSession();
+        window.dispatchEvent(new Event(AUTH_SESSION_REJECTED));
+      }
+    }
     const errorMessage =
       data?.message ||
       (typeof data?.error === 'string' ? data.error : null) ||
@@ -171,6 +202,7 @@ export function setAuthSession(authData: AuthSuccessData): void {
   localStorage.setItem('ugc_auth_user', JSON.stringify(authData.user));
   document.cookie = `ugc_auth_token=${authData.token}; path=/; max-age=86400; SameSite=Lax`;
   document.cookie = `ugc_auth_role=${authData.user.role}; path=/; max-age=86400; SameSite=Lax`;
+  document.cookie = `ugc_auth_masterrole=${authData.user.masterrole ? 'true' : 'false'}; path=/; max-age=86400; SameSite=Lax`;
 }
 
 /**
@@ -205,6 +237,7 @@ export function clearAuthSession(): void {
   localStorage.removeItem('ugc_auth_user');
   document.cookie = 'ugc_auth_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
   document.cookie = 'ugc_auth_role=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+  document.cookie = 'ugc_auth_masterrole=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
 }
 
 /* =========================================================================
@@ -233,7 +266,7 @@ export interface CreateCategoryPayload {
   status?: string;
 }
 
-export interface UpdateCategoryPayload extends Partial<CreateCategoryPayload> {}
+export interface UpdateCategoryPayload extends Partial<CreateCategoryPayload> { }
 
 export async function getCategories(params?: {
   search?: string;
@@ -278,7 +311,7 @@ export async function deleteCategory(id: number): Promise<{ success: boolean; me
 }
 
 /* =========================================================================
- * MÓDULO DE UPLOAD DE ARQUIVOS (Imagens e Modelos 3D Roblox)
+ * MÓDULO DE UPLOAD DE ARQUIVOS (Imagens e Modelos 3D Digitais)
  * ========================================================================= */
 
 export interface ImageUploadResult {
@@ -339,7 +372,7 @@ export async function uploadImages(files: File[]): Promise<ImageUploadResult[]> 
     try {
       const single = await uploadImage(file);
       results.push(single);
-    } catch {}
+    } catch { }
   }
   return results;
 }
@@ -358,6 +391,51 @@ export async function uploadModel3D(file: File): Promise<Model3DUploadResult> {
   });
 
   return res.data;
+}
+
+export interface Product3DFile {
+  url: string;
+  filename: string;
+  stored_filename?: string;
+  format: string;
+  filesize: number;
+  is_primary?: boolean;
+}
+
+/**
+ * Envia múltiplos arquivos 3D (formatos variados, pacotes e texturas)
+ */
+export async function uploadModels3D(files: File[]): Promise<Product3DFile[]> {
+  if (!files || files.length === 0) return [];
+
+  try {
+    const formData = new FormData();
+    files.forEach((f) => formData.append('files', f));
+
+    const res = await request<{
+      success: boolean;
+      data: { files: Product3DFile[]; total: number };
+      message: string;
+    }>('/api/upload/models-3d', {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (res.data?.files && res.data.files.length > 0) {
+      return res.data.files;
+    }
+  } catch {
+    // Fallback sequencial
+  }
+
+  const results: Product3DFile[] = [];
+  for (const file of files) {
+    try {
+      const single = await uploadModel3D(file);
+      results.push(single);
+    } catch { }
+  }
+  return results;
 }
 
 /* =========================================================================
@@ -390,6 +468,7 @@ export interface Product {
   model_3d_filename?: string | null;
   model_3d_format?: string | null;
   model_3d_filesize?: number | null;
+  model_3d_files?: Product3DFile[] | null;
   status: ProductStatus;
   tags?: string[] | string | null;
   created_at: string;
@@ -398,7 +477,11 @@ export interface Product {
     user_id: number;
     username: string;
     avatar_url?: string | null;
+    banner_url?: string | null;
+    bio?: string | null;
     roblox_user_id?: string | null;
+    roblox_profile_url?: string | null;
+    created_at?: string | null;
   } | null;
   category?: Category | null;
 }
@@ -452,11 +535,12 @@ export interface CreateProductPayload {
   model_3d_filename?: string | null;
   model_3d_format?: string | null;
   model_3d_filesize?: number | null;
+  model_3d_files?: Product3DFile[] | null;
   status?: ProductStatus;
   tags?: string[] | string | null;
 }
 
-export interface UpdateProductPayload extends Partial<CreateProductPayload> {}
+export interface UpdateProductPayload extends Partial<CreateProductPayload> { }
 
 export async function getProducts(params?: ProductQueryParams): Promise<ProductListResponse> {
   const queryParams = new URLSearchParams();
@@ -517,8 +601,17 @@ export async function updateProduct(
   });
 }
 
-export async function deleteProduct(id: number): Promise<{ success: boolean; message: string }> {
-  return request<{ success: boolean; message: string }>(`/api/products/${id}`, {
+export interface DeleteProductResponse {
+  success: boolean;
+  message: string;
+  data?: {
+    deleted: boolean;
+    archived?: boolean;
+  };
+}
+
+export async function deleteProduct(id: number): Promise<DeleteProductResponse> {
+  return request<DeleteProductResponse>(`/api/products/${id}`, {
     method: 'DELETE',
   });
 }
@@ -534,9 +627,10 @@ export interface OrderItem {
   seller_id?: number | null;
   quantity: number;
   price_at_purchase: number;
-  robux_at_purchase: number;
+  robux_at_purchase?: number;
   platform_fee?: number;
   seller_amount?: number;
+  downloaded_at?: string | null;
   created_at: string;
   product?: Product | null;
   seller?: {
@@ -561,7 +655,7 @@ export interface Order {
   buyer_id: number;
   total_price: number;
   currency: string;
-  total_robux: number;
+  total_robux?: number;
   status: string;
   transaction_code: string;
   stripe_session_id?: string | null;
@@ -569,6 +663,7 @@ export interface Order {
   platform_fee?: number;
   refund_reason?: string | null;
   refunded_at?: string | null;
+  downloaded_at?: string | null;
   created_at: string;
   updated_at: string;
   items?: OrderItem[];
@@ -651,7 +746,7 @@ export interface SellerAnalytics {
   totalPlatformFee?: number;
   totalNetRevenue?: number;
   platformFeeRate?: number;
-  totalRobux: number;
+  totalRobux?: number;
   averageTicket: number;
   bestSellers: Array<{
     productId: number;
@@ -661,14 +756,14 @@ export interface SellerAnalytics {
     price: number;
     totalQuantity: number;
     totalRevenue: number;
-    totalRobux: number;
+    totalRobux?: number;
     orderCount: number;
     percentage: number;
   }>;
   salesByDate: Array<{
     date: string;
     revenue: number;
-    robux: number;
+    robux?: number;
     orders: number;
     items: number;
   }>;
@@ -706,6 +801,127 @@ export async function updateProfile(
   return request<{ success: boolean; data: User; message: string }>('/api/auth/profile', {
     method: 'PUT',
     body: JSON.stringify(data),
+  });
+}
+
+export interface Review {
+  review_id: number;
+  seller_id: number;
+  buyer_id: number;
+  product_id?: number | null;
+  rating: number;
+  comment?: string | null;
+  created_at: string;
+  updated_at: string;
+  buyer?: {
+    user_id: number;
+    username: string;
+    avatar_url?: string | null;
+  } | null;
+  product?: {
+    item_id: number;
+    title: string;
+    thumbnail_url?: string | null;
+  } | null;
+}
+
+export interface SellerProfileData {
+  seller: {
+    user_id: number;
+    username: string;
+    avatar_url?: string | null;
+    banner_url?: string | null;
+    bio?: string | null;
+    role: string;
+    status: string;
+    roblox_user_id?: string | null;
+    roblox_profile_url?: string | null;
+    created_at: string;
+  };
+  products: Product[];
+  stats: {
+    total_products: number;
+    total_sales: number;
+    average_rating: number;
+    total_reviews: number;
+  };
+  reviews: Review[];
+}
+
+/**
+ * Consulta o perfil público completo do vendedor, incluindo produtos anunciados e avaliações
+ */
+export async function getSellerProfile(
+  sellerId: string | number
+): Promise<{ success: boolean; data: SellerProfileData }> {
+  return request<{ success: boolean; data: SellerProfileData }>(`/api/auth/seller/${sellerId}`, {
+    method: 'GET',
+  });
+}
+
+export interface ClientChatInfo {
+  user_id: number;
+  username: string;
+  email: string;
+  avatar_url?: string | null;
+  role: string;
+  status: string;
+  bio?: string | null;
+  created_at: string;
+  stats: {
+    orders_count: number;
+    total_spent: number;
+    custom_orders_count: number;
+  };
+}
+
+/**
+ * Consulta informações e histórico de compras do cliente ativo no chat
+ */
+export async function getClientChatInfo(
+  clientId: number
+): Promise<{ success: boolean; data: ClientChatInfo }> {
+  return request<{ success: boolean; data: ClientChatInfo }>(`/api/chat/client-info/${clientId}`, {
+    method: 'GET',
+  });
+}
+
+export interface PlatformSettingsData {
+  id: number;
+  setting_key: string;
+  fee_percentage: number;
+  is_active: boolean;
+  description?: string | null;
+  updated_by_user_id?: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getPlatformSettings(): Promise<{ success: boolean; data: PlatformSettingsData }> {
+  return request<{ success: boolean; data: PlatformSettingsData }>('/api/settings', {
+    method: 'GET',
+  });
+}
+
+export async function updatePlatformSettings(
+  fee_percentage: number
+): Promise<{ success: boolean; data: PlatformSettingsData; message: string }> {
+  return request<{ success: boolean; data: PlatformSettingsData; message: string }>('/api/settings', {
+    method: 'PUT',
+    body: JSON.stringify({ fee_percentage }),
+  });
+}
+
+/**
+ * Envia uma avaliação de comprador para o vendedor
+ */
+export async function createSellerReview(
+  sellerId: string | number,
+  payload: { rating: number; comment?: string; product_id?: number }
+): Promise<{ success: boolean; message: string; data: Review }> {
+  return request<{ success: boolean; message: string; data: Review }>(`/api/auth/seller/${sellerId}/reviews`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
 }
 
@@ -781,6 +997,19 @@ export async function requestOrderRefund(payload: {
   }>('/api/stripe/refund', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Registra o download dos arquivos 3D do pedido, revogando o direito ao reembolso
+ */
+export async function markOrderDownloaded(
+  orderId: number,
+  orderItemId?: number
+): Promise<{ success: boolean; message: string }> {
+  return request<{ success: boolean; message: string }>(`/api/orders/${orderId}/mark-downloaded`, {
+    method: 'POST',
+    body: JSON.stringify({ order_item_id: orderItemId }),
   });
 }
 
@@ -862,5 +1091,260 @@ export async function disconnectStripeConnectAccount(): Promise<{
   });
 }
 
+/* =========================================================================
+ * MÓDULO HERO PAGE DA LOJA (Tabela store_hero)
+ * ========================================================================= */
+
+export type HeroLayoutMode = 'side_image' | 'banner_background';
+export type HeroTextAlign = 'left' | 'center' | 'right';
+
+export interface HeroSlideItem {
+  tag?: string;
+  title: string;
+  subtitle?: string;
+  buttonText?: string;
+  buttonLink?: string;
+  secondaryText?: string;
+  secondaryLink?: string;
+  image?: string;
+  banner?: string;
+  badge?: string;
+  layoutMode?: HeroLayoutMode;
+  textAlign?: HeroTextAlign;
+  overlayOpacity?: number;
+}
+
+export interface StoreHero {
+  id: number;
+  title: string;
+  subtitle?: string | null;
+  tag?: string | null;
+  badge?: string | null;
+  button_text?: string | null;
+  button_link?: string | null;
+  secondary_text?: string | null;
+  secondary_link?: string | null;
+  layout_mode: HeroLayoutMode;
+  banner_url?: string | null;
+  image_url?: string | null;
+  text_align: HeroTextAlign;
+  overlay_opacity: number;
+  is_active: boolean;
+  slides_json?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UpdateStoreHeroPayload {
+  title?: string;
+  subtitle?: string | null;
+  tag?: string | null;
+  badge?: string | null;
+  button_text?: string | null;
+  button_link?: string | null;
+  secondary_text?: string | null;
+  secondary_link?: string | null;
+  layout_mode?: HeroLayoutMode;
+  banner_url?: string | null;
+  image_url?: string | null;
+  text_align?: HeroTextAlign;
+  overlay_opacity?: number;
+  is_active?: boolean;
+  slides_json?: string | null;
+}
+
+/**
+ * Puxa as configurações atuais da Hero Page (público / cliente)
+ */
+export async function getStoreHero(): Promise<{ success: boolean; data: StoreHero }> {
+  return request<{ success: boolean; data: StoreHero }>('/api/hero', {
+    method: 'GET',
+  });
+}
+
+/**
+ * Salva as alterações completas da Hero Page (apenas Master / Admin)
+ */
+export async function updateStoreHero(
+  payload: UpdateStoreHeroPayload
+): Promise<{ success: boolean; data: StoreHero; message: string }> {
+  return request<{ success: boolean; data: StoreHero; message: string }>('/api/hero/admin', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * MÓDULO DE PEDIDOS PERSONALIZADOS UGC & CHAT
+ */
+export interface BackendCustomOrder {
+  custom_order_id: number;
+  buyer_id: number;
+  seller_id: number;
+  product_id?: number | null;
+  title: string;
+  category: string;
+  description: string;
+  budget?: number | null;
+  currency: string;
+  deadline_days?: number | null;
+  reference_images?: string[] | null;
+  contact_method?: string | null;
+  status: 'pending' | 'accepted' | 'in_progress' | 'completed' | 'rejected' | 'cancelled';
+  seller_notes?: string | null;
+  created_at: string;
+  updated_at: string;
+  buyer?: {
+    user_id: number;
+    username: string;
+    avatar_url?: string | null;
+    email: string;
+  };
+  seller?: {
+    user_id: number;
+    username: string;
+    avatar_url?: string | null;
+    email: string;
+  };
+}
+
+export async function createBackendCustomOrder(payload: {
+  seller_id: number;
+  product_id?: number;
+  title: string;
+  category?: string;
+  description: string;
+  budget?: number;
+  currency?: string;
+  deadline_days?: number;
+  reference_images?: string[];
+}): Promise<{ success: boolean; data: BackendCustomOrder; message?: string }> {
+  return request<{ success: boolean; data: BackendCustomOrder; message?: string }>(
+    '/api/custom-orders',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function getSellerBackendCustomOrders(): Promise<{
+  success: boolean;
+  data: BackendCustomOrder[];
+}> {
+  return request<{ success: boolean; data: BackendCustomOrder[] }>(
+    '/api/custom-orders/seller-orders',
+    { method: 'GET' }
+  );
+}
+
+export async function updateBackendCustomOrderStatus(
+  id: number,
+  status: string,
+  seller_notes?: string
+): Promise<{ success: boolean; data: BackendCustomOrder; message?: string }> {
+  return request<{ success: boolean; data: BackendCustomOrder; message?: string }>(
+    `/api/custom-orders/${id}/status`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status, seller_notes }),
+    }
+  );
+}
+
+/**
+ * MÓDULO DE CHAT EM TEMPO REAL ESTILO WHATSAPP (Sincronizado via Servidor Fastify)
+ */
+export interface SendChatMessagePayload {
+  conversation_id: string;
+  sender_id: number;
+  sender_name: string;
+  sender_role: 'buyer' | 'seller';
+  receiver_id?: number;
+  receiver_name?: string;
+  text?: string;
+  attachments?: Array<{
+    id: string;
+    type: 'image' | 'file';
+    url: string;
+    name: string;
+    format?: string;
+    size?: number;
+  }>;
+  proposal?: unknown;
+}
+
+export async function getBackendChatMessages<T = unknown>(
+  conversationId: string
+): Promise<{ success: boolean; data: T[] }> {
+  return request<{ success: boolean; data: T[] }>(
+    `/api/chat/messages/${conversationId}`,
+    { method: 'GET' }
+  );
+}
+
+export async function sendBackendChatMessage<T = unknown>(
+  payload: SendChatMessagePayload
+): Promise<{ success: boolean; data: T; message: string }> {
+  return request<{ success: boolean; data: T; message: string }>(
+    '/api/chat/messages',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function getBackendChatConversations<T = unknown>(
+  userId?: number
+): Promise<{ success: boolean; data: T[] }> {
+  const query = userId ? `?user_id=${userId}` : '';
+  return request<{ success: boolean; data: T[] }>(
+    `/api/chat/conversations${query}`,
+    { method: 'GET' }
+  );
+}
+
+export async function updateBackendChatProposal(
+  conversationId: string,
+  proposalId: string,
+  status: string
+): Promise<{ success: boolean; data: { updated: boolean }; message: string }> {
+  return request<{ success: boolean; data: { updated: boolean }; message: string }>(
+    `/api/chat/proposals/${conversationId}/${proposalId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }
+  );
+}
+
+export async function deleteBackendChatConversation(
+  conversationId: string
+): Promise<{ success: boolean; data: { deleted: boolean }; message: string }> {
+  return request<{ success: boolean; data: { deleted: boolean }; message: string }>(
+    `/api/chat/conversations/${conversationId}`,
+    { method: 'DELETE' }
+  );
+}
 
 
+
+
+
+
+
+export async function startProposalCheckout(proposalId: string, stage: 'deposit' | 'balance'): Promise<void> {
+  const response = await request<{ data: { url: string } }>(
+    `/api/chat/proposals/${encodeURIComponent(proposalId)}/checkout/${stage}`,
+    { method: 'POST' }
+  );
+  window.location.assign(response.data.url);
+}
+
+export async function verifyProposalCheckout(sessionId: string): Promise<void> {
+  await request('/api/chat/proposals/verify-payment', {
+    method: 'POST',
+    body: JSON.stringify({ sessionId }),
+  });
+}

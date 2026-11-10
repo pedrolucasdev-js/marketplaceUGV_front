@@ -7,45 +7,37 @@ import {
   Receipt,
   ShoppingCart,
   Heart,
-  Search,
   ArrowLeft,
   CheckCircle2,
   Copy,
   Check,
-  ExternalLink,
   ShieldAlert,
-  Boxes,
   Package,
-  Download,
-  FileCode2,
-  Sparkles,
+  FolderArchive,
+  FolderOpen,
   Loader2,
   RefreshCw,
-  User,
   CreditCard,
   RotateCcw,
   AlertTriangle,
   X,
   ShieldCheck,
   Ban,
-  Clock,
-  DollarSign,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
-import {
-  RobuxIcon,
-  RobloxAvatarPlaceholder,
-} from '../produtos_view/page';
-import { formatBRL, formatRobux, brlToRobux } from '@/lib/currency';
+import { ProductPlaceholder } from '@/components/product/product-icons';
+import { formatBRL } from '@/lib/currency';
 import {
   Order,
   OrderItem,
   getMyOrders,
   resolveFileUrl,
-  getDownload3DUrl,
   verifyStripeSession,
   requestOrderRefund,
 } from '@/lib/api';
+import { OrderFilesModal } from '@/components/order/order-capsule-modal';
+import { EcommerceNavbar } from '@/components/ecommerce-navbar';
 
 export default function PedidosPage() {
   const router = useRouter();
@@ -60,6 +52,9 @@ export default function PedidosPage() {
   // Estados do retorno do Stripe
   const [isVerifyingStripe, setIsVerifyingStripe] = useState(false);
   const [stripeSuccessModal, setStripeSuccessModal] = useState<Order | null>(null);
+
+  // Estados do Modal de Arquivos
+  const [filesModalOrder, setFilesModalOrder] = useState<Order | null>(null);
 
   // Estados do Modal de Solicitação de Reembolso
   const [selectedOrderForRefund, setSelectedOrderForRefund] = useState<Order | null>(null);
@@ -83,43 +78,6 @@ export default function PedidosPage() {
           setOrders(res.data);
           return;
         }
-      }
-
-      // Fallback para localStorage
-      const saved = localStorage.getItem('ugc_user_orders');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setOrders(
-          parsed.map((p: any) => ({
-            order_id: p.order_id || p.id || 0,
-            transaction_code: p.transaction_code || p.transactionId || 'TX-LOCAL',
-            created_at: p.created_at || p.date || new Date().toISOString(),
-            status: p.status || 'completed',
-            total_robux: p.total_robux || p.totalRobux || 0,
-            total_price: p.total_price || p.totalBRL || 0,
-            currency: 'BRL',
-            stripe_session_id: p.stripe_session_id || null,
-            stripe_payment_intent_id: p.stripe_payment_intent_id || null,
-            refund_reason: p.refund_reason || null,
-            refunded_at: p.refunded_at || null,
-            buyer_id: user?.user_id || 0,
-            items: p.items
-              ? p.items.map((i: any) => ({
-                order_item_id: i.order_item_id || Math.random(),
-                order_id: p.order_id || 0,
-                product_id: i.product?.item_id || 0,
-                seller_id: i.seller_id || 0,
-                quantity: i.quantity || 1,
-                price_at_purchase: i.price_at_purchase || i.product?.price || 0,
-                robux_at_purchase: i.robux_at_purchase || i.product?.price || 0,
-                product: i.product,
-                seller: i.seller,
-              }))
-              : [],
-          }))
-        );
-      } else {
-        setOrders([]);
       }
     } catch {
       setOrders([]);
@@ -174,6 +132,12 @@ export default function PedidosPage() {
 
   // Abrir modal de solicitação de reembolso
   const handleOpenRefundModal = (order: Order) => {
+    const isDownloaded = Boolean(order.downloaded_at || order.items?.some((it) => it.downloaded_at));
+    if (isDownloaded) {
+      showToast('Reembolso indisponível: o download dos arquivos 3D deste pedido já foi realizado.');
+      return;
+    }
+
     setSelectedOrderForRefund(order);
     setRefundReasonType('Produto incompatível ou com defeito no modelo 3D');
     setRefundCustomDetails('');
@@ -182,6 +146,16 @@ export default function PedidosPage() {
   // Enviar solicitação de reembolso
   const handleSubmitRefund = async () => {
     if (!selectedOrderForRefund) return;
+
+    const isDownloaded = Boolean(
+      selectedOrderForRefund.downloaded_at ||
+      selectedOrderForRefund.items?.some((it) => it.downloaded_at)
+    );
+    if (isDownloaded) {
+      showToast('Não é possível reembolsar um pedido cujos arquivos 3D já foram consumidos/baixados.');
+      setSelectedOrderForRefund(null);
+      return;
+    }
 
     const finalReason = refundCustomDetails.trim()
       ? `${refundReasonType}: ${refundCustomDetails.trim()}`
@@ -214,111 +188,47 @@ export default function PedidosPage() {
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#191919] flex flex-col font-sans antialiased selection:bg-[#00a2ff]/20">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#08090d] text-slate-900 dark:text-zinc-100 flex flex-col font-sans antialiased selection:bg-[#00a2ff]/20 transition-colors duration-200">
       {/* Toast de notificação */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
-          <div className="px-4 py-2.5 rounded-lg bg-[#191919] text-white text-xs font-semibold shadow-xl flex items-center gap-2">
+          <div className="px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-zinc-800 text-white text-xs font-semibold shadow-xl flex items-center gap-2 border border-slate-700">
             <Check className="w-4 h-4 text-emerald-400" />
             <span>{toastMessage}</span>
           </div>
         </div>
       )}
 
-      {/* Header Estilo Mercado Roblox */}
-      <header className="w-full bg-white border-b border-zinc-200 sticky top-0 z-40 px-4 sm:px-8 py-3">
-        <div className="max-w-[1500px] mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 shrink-0">
-            <Link
-              href="/client/home"
-              className="text-2xl sm:text-3xl font-extrabold text-[#191919] tracking-tight hover:opacity-80 transition-opacity"
-            >
-              Mercado
-            </Link>
-            <span className="text-zinc-300 font-light hidden sm:inline">|</span>
-            <div className="flex items-center gap-2 text-indigo-600 font-bold text-sm sm:text-base">
-              <Receipt className="w-4 h-4" />
-              <span>Meus Pedidos ({orders.length})</span>
-            </div>
-          </div>
+      {/* Modern E-Commerce Navbar */}
+      <EcommerceNavbar hideSubnav={true} />
 
-          <div className="flex items-center gap-2.5 flex-1 justify-end max-w-xl">
-            {/* Favoritos */}
-            <Link
-              href="/client/favoritos"
-              className="p-2 rounded-lg text-zinc-700 hover:bg-zinc-100 transition-colors"
-              title="Meus Favoritos"
-            >
-              <Heart className="w-5 h-5" />
-            </Link>
 
-            {/* Carrinho */}
-            <Link
-              href="/client/carrinho"
-              className="p-2 rounded-lg text-zinc-700 hover:bg-zinc-100 transition-colors"
-              title="Meu Carrinho"
-            >
-              <ShoppingCart className="w-5 h-5" />
-            </Link>
-
-            {/* Painel se for criador */}
-            {isCreatorOrAdmin && (
-              <Link
-                href="/admin/dashboard"
-                className="hidden md:flex h-9 px-3 rounded-lg border border-zinc-300 hover:border-zinc-400 bg-white text-zinc-800 text-xs font-bold items-center gap-1.5 transition-colors"
-              >
-                <ShieldAlert className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Painel</span>
-              </Link>
-            )}
-
-            {/* Perfil */}
-            {isAuthenticated && user && (
-              <Link
-                href="/client/perfil"
-                className="w-8 h-8 rounded-full bg-zinc-200 text-zinc-700 font-bold text-xs flex items-center justify-center overflow-hidden border border-zinc-300"
-                title="Meu Perfil"
-              >
-                {user.avatar_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={user.avatar_url} alt={user.username} className="w-full h-full object-cover" />
-                ) : (
-                  <span>{user.username[0]?.toUpperCase()}</span>
-                )}
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* Conteúdo Principal */}
       <main className="max-w-[1200px] w-full mx-auto px-4 sm:px-8 py-6 flex-1 flex flex-col space-y-6">
-        {/* Banner de Verificação do Stripe em Progresso */}
         {isVerifyingStripe && (
           <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 text-xs flex items-center gap-3 animate-pulse">
             <Loader2 className="w-5 h-5 text-indigo-600 animate-spin shrink-0" />
             <div className="space-y-0.5">
               <span className="font-bold block">Confirmando pagamento com a Stripe...</span>
-              <span className="text-zinc-600">Estamos validando sua transação e liberando seus arquivos 3D no Roblox.</span>
+              <span className="text-zinc-600">Estamos validando sua transação e liberando seus arquivos 3D para download imediato.</span>
             </div>
           </div>
         )}
 
-        <div className="flex items-center justify-between pb-4 border-b border-zinc-100">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-zinc-800">
           <Link
             href="/client/home"
-            className="text-xs text-zinc-500 hover:text-zinc-800 flex items-center gap-1"
+            className="text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Voltar ao Catálogo do Mercado</span>
           </Link>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-zinc-500 font-medium hidden sm:inline">
-              Histórico com Pagamentos Stripe, Reembolsos & Downloads 3D
+            <span className="text-xs text-slate-500 dark:text-zinc-400 font-medium hidden sm:inline">
+              Histórico de Pedidos e Downloads 3D
             </span>
             <button
               onClick={loadOrders}
-              className="p-1.5 rounded-lg border border-zinc-200 text-zinc-500 hover:text-zinc-800 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               title="Atualizar lista de pedidos"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -327,7 +237,7 @@ export default function PedidosPage() {
         </div>
 
         {!isAuthenticated && (
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-3">
+          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between gap-3">
             <span>Você está visualizando apenas pedidos locais. Faça login para acessar seus pedidos sincronizados na sua conta.</span>
             <Link
               href="/auth/login"
@@ -339,29 +249,29 @@ export default function PedidosPage() {
         )}
 
         {isLoading ? (
-          <div className="flex-1 min-h-[400px] flex flex-col items-center justify-center text-zinc-500 gap-2">
+          <div className="flex-1 min-h-[400px] flex flex-col items-center justify-center text-slate-500 dark:text-zinc-400 gap-2">
             <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-            <span className="text-xs font-medium">Carregando seus pedidos do banco de dados...</span>
+            <span className="text-xs font-medium">Carregando seus pedidos...</span>
           </div>
         ) : orders.length === 0 ? (
-          <div className="flex-1 min-h-[400px] flex flex-col items-center justify-center text-center p-8 space-y-4">
-            <div className="w-20 h-20 rounded-3xl bg-indigo-50 text-indigo-500 flex items-center justify-center shadow-inner">
+          <div className="flex-1 min-h-[400px] flex flex-col items-center justify-center text-center p-8 space-y-4 rounded-3xl bg-white dark:bg-[#12141c] border border-slate-200 dark:border-zinc-800">
+            <div className="w-20 h-20 rounded-3xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-500 dark:text-indigo-400 flex items-center justify-center shadow-inner">
               <Package className="w-10 h-10" />
             </div>
             <div className="space-y-1.5 max-w-md">
-              <h3 className="text-lg font-bold text-[#191919]">
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
                 Você ainda não realizou nenhum pedido
               </h3>
-              <p className="text-xs text-zinc-500 leading-relaxed">
-                Nenhum item foi adquirido ainda. Escolha seus modelos 3D e acessórios Roblox favoritos
-                no catálogo, pague com cartão via Stripe ou saldo Robux e faça o download dos arquivos (.rbxm).
+              <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+                Nenhum item foi adquirido ainda. Escolha seus modelos 3D e ativos digitais favoritos
+                no catálogo, realize o checkout e faça download imediato dos seus arquivos.
               </p>
             </div>
             <Link
               href="/client/home"
               className="h-10 px-6 rounded-xl bg-[#00a2ff] hover:bg-[#008fe6] text-white text-xs font-bold transition-all shadow-md shadow-[#00a2ff]/20 flex items-center gap-2"
             >
-              <span>Explorar Mercado UGC</span>
+              <span>Explorar Catálogo de Itens</span>
             </Link>
           </div>
         ) : (
@@ -371,60 +281,47 @@ export default function PedidosPage() {
               const totalItemsCount = items.reduce((acc, it) => acc + (it.quantity || 1), 0);
               const isRefunded = order.status === 'refunded';
               const isStripe = Boolean(order.stripe_session_id || order.stripe_payment_intent_id);
+              const isDownloaded = Boolean(order.downloaded_at || items.some((it) => it.downloaded_at));
 
               return (
                 <div
                   key={order.order_id || order.transaction_code}
                   className={`rounded-2xl border transition-all p-5 space-y-4 shadow-xs ${isRefunded
-                    ? 'border-rose-200 bg-rose-50/20'
-                    : 'border-zinc-200 bg-[#fafafa] hover:border-zinc-300'
+                    ? 'border-rose-200 dark:border-rose-900/50 bg-rose-50/20 dark:bg-rose-950/20'
+                    : 'border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#12141c] hover:border-slate-300 dark:hover:border-zinc-700'
                     }`}
                 >
                   {/* Linha de Topo do Pedido */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-200/80">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-zinc-800">
                     <div className="flex items-center gap-3 flex-wrap">
-                      <span className="font-bold text-sm text-[#191919] font-mono">
+                      <span className="font-bold text-sm text-slate-900 dark:text-white font-mono">
                         Pedido #{order.order_id}
                       </span>
-                      <span className="text-xs text-zinc-500">
+                      <span className="text-xs text-slate-500 dark:text-zinc-400">
                         • {new Date(order.created_at).toLocaleDateString('pt-BR')} às{' '}
                         {new Date(order.created_at).toLocaleTimeString('pt-BR', {
                           hour: '2-digit',
                           minute: '2-digit',
                         })}
                       </span>
-
-                      {/* Selo do Método de Pagamento */}
-                      {isStripe ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800">
-                          <CreditCard className="w-3 h-3 text-indigo-600" />
-                          <span>Stripe (Cartão)</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-100 text-sky-800">
-                          <RobuxIcon className="w-3 h-3 text-sky-600" />
-                          <span>Robux</span>
-                        </span>
-                      )}
                     </div>
 
                     <div className="flex items-center gap-2.5 flex-wrap">
-                      {/* Badge de Status */}
                       {isRefunded ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
-                          <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                          <RotateCcw className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                           <span>Reembolsado</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                           <span>{order.status === 'completed' ? 'Compra Concluída' : order.status}</span>
                         </span>
                       )}
 
                       <button
                         onClick={() => handleCopy(order.transaction_code)}
-                        className="text-xs font-mono text-zinc-500 hover:text-zinc-800 flex items-center gap-1 p-1 rounded hover:bg-zinc-200/60 transition-colors cursor-pointer"
+                        className="text-xs font-mono text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                         title="Copiar código de transação"
                       >
                         <span>TX: {order.transaction_code}</span>
@@ -439,12 +336,12 @@ export default function PedidosPage() {
 
                   {/* Banner Explicativo se o Pedido foi Reembolsado */}
                   {isRefunded && (
-                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-950 space-y-1">
-                      <div className="flex items-center gap-2 font-bold text-rose-900">
-                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-950 dark:text-rose-200 space-y-1">
+                      <div className="flex items-center gap-2 font-bold text-rose-900 dark:text-rose-300">
+                        <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                         <span>Reembolso Concluído & Valor Estornado</span>
                       </div>
-                      <p className="text-[11px] text-rose-800 leading-relaxed pl-6">
+                      <p className="text-[11px] text-rose-800 dark:text-rose-300/90 leading-relaxed pl-6">
                         {isStripe
                           ? 'O estorno deste pedido foi processado diretamente pelo Stripe para a forma de pagamento original.'
                           : 'O valor desta compra foi estornado à sua conta.'}{' '}
@@ -454,7 +351,7 @@ export default function PedidosPage() {
                           </span>
                         )}
                         {order.refunded_at && (
-                          <span className="text-zinc-500 block text-[10px] mt-0.5">
+                          <span className="text-slate-400 dark:text-zinc-500 block text-[10px] mt-0.5">
                             Processado em: {new Date(order.refunded_at).toLocaleDateString('pt-BR')} às{' '}
                             {new Date(order.refunded_at).toLocaleTimeString('pt-BR', {
                               hour: '2-digit',
@@ -466,129 +363,136 @@ export default function PedidosPage() {
                     </div>
                   )}
 
-                  {/* Itens do Pedido */}
-                  <div className="space-y-2.5">
-                    {items.map((item) => {
-                      const product = item.product;
-                      if (!product) return null;
+                  {/* PASTA ENCAPSULADA DE ARQUIVOS DIGITAIS DO PEDIDO */}
+                  <div className="rounded-2xl border border-amber-300/80 dark:border-amber-600/40 bg-gradient-to-r from-amber-50/60 via-white to-amber-50/40 dark:from-amber-950/20 dark:via-[#161822] dark:to-amber-950/10 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs hover:border-amber-400 dark:hover:border-amber-500 transition-all">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 shadow-2xs">
+                        <FolderArchive className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+                      </div>
 
-                      const imageSrc = resolveFileUrl(
-                        product.image_front_url || product.thumbnail_url
-                      );
-                      const has3D = Boolean(product.model_3d_url);
-                      const sellerName =
-                        item.seller?.username ||
-                        product.creator?.username ||
-                        'Vendedor UGC';
-
-                      return (
-                        <div
-                          key={item.order_item_id || product.item_id}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-3.5 rounded-xl bg-white border border-zinc-200/70"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-14 h-14 rounded-lg bg-[#f2f4f5] overflow-hidden shrink-0 flex items-center justify-center p-1">
-                              {imageSrc ? (
+                      {/* Mini preview de miniaturas dos produtos empilhadas */}
+                      <div className="flex -space-x-2 shrink-0">
+                        {items.slice(0, 3).map((it, idx) => {
+                          const thumb = resolveFileUrl(
+                            it.product?.image_front_url || it.product?.thumbnail_url
+                          );
+                          return (
+                            <div
+                              key={it.order_item_id || idx}
+                              className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-800 border-2 border-white dark:border-zinc-900 shadow-xs overflow-hidden flex items-center justify-center p-0.5"
+                              title={it.product?.title}
+                            >
+                              {thumb ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
-                                  src={imageSrc}
-                                  alt={product.title}
+                                  src={thumb}
+                                  alt={it.product?.title || ''}
                                   className="w-full h-full object-contain"
                                 />
                               ) : (
-                                <RobloxAvatarPlaceholder />
+                                <ProductPlaceholder />
                               )}
                             </div>
-                            <div className="min-w-0">
-                              <h4
-                                className="font-semibold text-xs text-[#191919] truncate"
-                                title={product.title}
-                              >
-                                {product.title}
-                              </h4>
-                              <span className="text-[11px] text-zinc-500 block">
-                                Qtd: {item.quantity}x • Vendedor: @{sellerName} • Roblox Asset ID:{' '}
-                                {product.roblox_asset_id || 'UGC'}
-                              </span>
-
-                              {has3D && !isRefunded && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md mt-0.5">
-                                  <FileCode2 className="w-3 h-3" />
-                                  <span>
-                                    Objeto 3D Roblox (.{product.model_3d_format || 'rbxm'}) disponível
-                                  </span>
-                                </span>
-                              )}
-
-                              {isRefunded && (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md mt-0.5">
-                                  <Ban className="w-3 h-3" />
-                                  <span>Licença 3D revogada por reembolso</span>
-                                </span>
-                              )}
-                            </div>
+                          );
+                        })}
+                        {items.length > 3 && (
+                          <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-zinc-700 border-2 border-white dark:border-zinc-900 text-slate-700 dark:text-zinc-200 text-[11px] font-bold flex items-center justify-center shadow-xs">
+                            +{items.length - 3}
                           </div>
+                        )}
+                      </div>
 
-                          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-zinc-100">
-                            <div className="flex items-center gap-1.5 font-bold text-xs text-[#191919]">
-                              <span>
-                                {formatBRL(Number(product.price || item.robux_at_purchase || 0) * item.quantity)}
-                              </span>
-                              <span className="text-[11px] font-normal text-zinc-500 flex items-center gap-0.5">
-                                (≈ {formatRobux(brlToRobux(Number(product.price || item.robux_at_purchase || 0) * item.quantity))})
-                              </span>
-                            </div>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {items.length === 1
+                              ? `Pasta: ${items[0]?.product?.title || 'Arquivo Digital'}`
+                              : `Pasta de Arquivos Digitais (${items.length} itens)`}
+                          </h4>
 
-                            {/* Botão de Download do Objeto 3D (Desabilitado se reembolsado) */}
-                            {has3D && !isRefunded ? (
-                              <a
-                                href={getDownload3DUrl(product.item_id)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-sm shadow-emerald-600/20 flex items-center gap-1.5"
-                                title={`Baixar objeto 3D (${product.model_3d_filename || 'item.rbxm'})`}
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                                <span>Baixar 3D (.rbxm)</span>
-                              </a>
-                            ) : null}
-                          </div>
+                          {isRefunded ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded-md">
+                              <Ban className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                              <span>Licença revogada</span>
+                            </span>
+                          ) : isDownloaded ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-md">
+                              <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                              <span>Arquivos já baixados</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md">
+                              <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                              <span>Disponível para download</span>
+                            </span>
+                          )}
                         </div>
-                      );
-                    })}
+
+                        <p className="text-xs text-slate-500 dark:text-zinc-400 truncate">
+                          {items.length === 1
+                            ? 'Modelo 3D e arquivos digitais • Clique para abrir e baixar'
+                            : `${items.map((i) => i.product?.title).filter(Boolean).slice(0, 2).join(', ')}${items.length > 2 ? '...' : ''} • Modelos 3D e Ativos Digitais`}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Botão para Abrir a Pasta (Abre a Modal Simples e Normal) */}
+                    <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+                      <button
+                        type="button"
+                        onClick={() => setFilesModalOrder(order)}
+                        className="h-9.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all shadow-sm shadow-amber-600/20 flex items-center gap-2 cursor-pointer active:scale-95"
+                        title="Abrir pasta para ver os arquivos e fazer o download"
+                      >
+                        <FolderOpen className="w-4 h-4" />
+                        <span>
+                          {isRefunded
+                            ? 'Ver Arquivos'
+                            : `Abrir Pasta (${items.length} ${items.length === 1 ? 'item' : 'itens'})`}
+                        </span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Rodapé do Pedido: Totais e Botão de Solicitação de Reembolso */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-zinc-200/80 text-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-zinc-800 text-xs">
                     <div className="flex items-center gap-2">
-                      <span className="text-zinc-500">
-                        Total de itens: <strong>{totalItemsCount}</strong>
+                      <span className="text-slate-500 dark:text-zinc-400">
+                        Total de itens: <strong className="text-slate-900 dark:text-white">{totalItemsCount}</strong>
                       </span>
-                      <span className="text-zinc-300">•</span>
-                      <div className="flex items-center gap-1.5 font-bold text-zinc-800">
+                      <span className="text-slate-300 dark:text-zinc-700">•</span>
+                      <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-zinc-200">
                         <span>Total pago:</span>
-                        <span className="text-sm font-black text-[#191919]">
-                          {formatBRL(order.total_price || Number(order.total_robux) * 0.05)}
+                        <span className="text-sm font-black text-slate-900 dark:text-white">
+                          {formatBRL(order.total_price || 0)}
                         </span>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-3">
-                      {/* Botão Solicitar Reembolso (Aparece se pedido concluído e não estornado) */}
-                      {!isRefunded ? (
-                        <button
-                          onClick={() => handleOpenRefundModal(order)}
-                          className="h-8 px-3 rounded-lg border border-zinc-300 hover:border-rose-400 hover:bg-rose-50 text-zinc-700 hover:text-rose-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                          title="Solicitar reembolso deste pedido"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5 text-zinc-500 hover:text-rose-600" />
-                          <span>Solicitar Reembolso</span>
-                        </button>
-                      ) : (
-                        <span className="text-xs text-rose-600 font-bold flex items-center gap-1">
+                      {/* Botão Solicitar Reembolso (Aparece se pedido concluído e NÃO baixado) */}
+                      {isRefunded ? (
+                        <span className="text-xs text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1">
                           <Check className="w-3.5 h-3.5" />
                           <span>Estorno Confirmado</span>
                         </span>
+                      ) : isDownloaded ? (
+                        <div
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-semibold"
+                          title="Este pedido não pode mais ser reembolsado pois o download do arquivo 3D foi realizado pelo comprador."
+                        >
+                          <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                          <span>Sem direito a reembolso (Arquivo 3D baixado)</span>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => handleOpenRefundModal(order)}
+                          className="h-8 px-3 rounded-lg border border-slate-300 dark:border-zinc-700 hover:border-rose-400 dark:hover:border-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-700 dark:text-zinc-300 hover:text-rose-700 dark:hover:text-rose-300 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          title="Solicitar reembolso deste pedido"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400 hover:text-rose-600" />
+                          <span>Solicitar Reembolso</span>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -602,51 +506,35 @@ export default function PedidosPage() {
       {/* Modal de Reembolso */}
       {selectedOrderForRefund && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-lg w-full space-y-4 shadow-2xl border border-zinc-200 animate-in zoom-in-95">
-            <div className="flex items-start justify-between gap-3 border-b border-zinc-100 pb-3">
+          <div className="bg-white dark:bg-[#12141c] rounded-3xl p-6 sm:p-7 max-w-lg w-full space-y-4 shadow-2xl border border-slate-200 dark:border-zinc-800 animate-in zoom-in-95">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                   <RotateCcw className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-[#191919]">
+                  <h3 className="text-base font-black text-slate-900 dark:text-white">
                     Solicitar Reembolso
                   </h3>
-                  <span className="text-xs text-zinc-500 font-mono">
+                  <span className="text-xs text-slate-500 dark:text-zinc-400 font-mono">
                     Pedido #{selectedOrderForRefund.order_id} • TX: {selectedOrderForRefund.transaction_code}
                   </span>
                 </div>
               </div>
               <button
                 onClick={() => setSelectedOrderForRefund(null)}
-                className="p-1 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700 transition-colors cursor-pointer"
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 dark:text-zinc-500 hover:text-slate-700 dark:hover:text-zinc-300 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Informações da Transação */}
-            <div className="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200/80 space-y-2 text-xs">
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-zinc-800 space-y-2 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-zinc-600">Valor a ser estornado:</span>
-                <span className="font-black text-sm text-[#191919]">
+                <span className="text-slate-600 dark:text-zinc-400">Valor a ser estornado:</span>
+                <span className="font-black text-sm text-slate-900 dark:text-white">
                   {formatBRL(selectedOrderForRefund.total_price)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-zinc-600">Método de Liquidação:</span>
-                <span className="font-bold text-indigo-700 flex items-center gap-1">
-                  {selectedOrderForRefund.stripe_session_id || selectedOrderForRefund.stripe_payment_intent_id ? (
-                    <>
-                      <CreditCard className="w-3.5 h-3.5" />
-                      <span>Estorno Direto via Stripe (Cartão)</span>
-                    </>
-                  ) : (
-                    <>
-                      <RobuxIcon className="w-3.5 h-3.5" />
-                      <span>Estorno do Saldo Robux</span>
-                    </>
-                  )}
                 </span>
               </div>
             </div>
@@ -654,13 +542,13 @@ export default function PedidosPage() {
             {/* Seletor de Motivo */}
             <div className="space-y-3">
               <div>
-                <label className="text-xs font-bold text-zinc-800 block mb-1">
+                <label className="text-xs font-bold text-slate-800 dark:text-zinc-200 block mb-1">
                   Selecione o motivo principal:
                 </label>
                 <select
                   value={refundReasonType}
                   onChange={(e) => setRefundReasonType(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-zinc-300 bg-white text-xs font-medium text-zinc-800 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all cursor-pointer"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all cursor-pointer"
                 >
                   <option value="Produto incompatível ou com defeito no modelo 3D">
                     Produto incompatível ou com defeito no modelo 3D
@@ -679,7 +567,7 @@ export default function PedidosPage() {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-zinc-800 block mb-1">
+                <label className="text-xs font-bold text-slate-800 dark:text-zinc-200 block mb-1">
                   Observações adicionais (opcional):
                 </label>
                 <textarea
@@ -687,14 +575,14 @@ export default function PedidosPage() {
                   onChange={(e) => setRefundCustomDetails(e.target.value)}
                   placeholder="Explique detalhadamente o ocorrido com o produto ou o motivo do cancelamento..."
                   rows={3}
-                  className="w-full p-3 rounded-xl border border-zinc-300 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all resize-none"
+                  className="w-full p-3 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 transition-all resize-none"
                 />
               </div>
             </div>
 
             {/* Alerta de Condição */}
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2">
-              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
+              <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
                 Ao confirmar, o estorno será transmitido ao <strong>Stripe</strong> e o acesso ao download do arquivo 3D deste pedido será revogado permanentemente.
               </p>
@@ -705,7 +593,7 @@ export default function PedidosPage() {
               <button
                 onClick={() => setSelectedOrderForRefund(null)}
                 disabled={isSubmittingRefund}
-                className="px-4 py-2 rounded-xl border border-zinc-200 hover:bg-zinc-100 text-zinc-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -734,39 +622,42 @@ export default function PedidosPage() {
       {/* Modal Celebratório de Retorno do Stripe */}
       {stripeSuccessModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl border border-zinc-200 animate-in zoom-in-95">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+          <div className="bg-white dark:bg-[#12141c] rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl border border-slate-200 dark:border-zinc-800 animate-in zoom-in-95">
+            <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
               <Check className="w-8 h-8" />
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-xl font-black text-[#191919]">Pagamento Stripe Confirmado!</h3>
-              <p className="text-xs text-zinc-500">
+              <h3 className="text-xl font-black text-slate-900 dark:text-white">Pagamento Stripe Confirmado!</h3>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
                 Seu pagamento foi aprovado pelo Stripe e o pedido{' '}
-                <strong className="text-zinc-800">#{stripeSuccessModal.order_id}</strong> já está disponível com todos os itens.
+                <strong className="text-slate-800 dark:text-zinc-200">#{stripeSuccessModal.order_id}</strong> já está disponível com todos os itens.
               </p>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-950 flex items-center justify-between">
+            <div className="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-xs text-indigo-950 dark:text-indigo-200 flex items-center justify-between">
               <div className="flex items-center gap-1.5 font-bold">
-                <CreditCard className="w-4 h-4 text-indigo-600" />
+                <CreditCard className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                 <span>Liquidado via Stripe</span>
               </div>
-              <span className="font-black text-[#191919]">
+              <span className="font-black text-slate-900 dark:text-white">
                 {formatBRL(stripeSuccessModal.total_price)}
               </span>
             </div>
 
             <div className="pt-2 flex flex-col gap-2">
               <button
-                onClick={() => setStripeSuccessModal(null)}
+                onClick={() => {
+                  setFilesModalOrder(stripeSuccessModal);
+                  setStripeSuccessModal(null);
+                }}
                 className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-colors cursor-pointer"
               >
                 Acessar Meus Downloads 3D
               </button>
               <Link
                 href="/client/home"
-                className="w-full py-2.5 rounded-xl border border-zinc-200 hover:bg-zinc-50 text-zinc-700 text-xs font-semibold transition-colors"
+                className="w-full py-2.5 rounded-xl border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-semibold transition-colors"
               >
                 Voltar ao Catálogo do Mercado
               </Link>
@@ -774,6 +665,21 @@ export default function PedidosPage() {
           </div>
         </div>
       )}
+
+      <OrderFilesModal
+        isOpen={Boolean(filesModalOrder)}
+        onClose={() => setFilesModalOrder(null)}
+        order={filesModalOrder}
+        onOrderUpdated={(updated) => {
+          setOrders((prev) =>
+            prev.map((o) => (o.order_id === updated.order_id ? updated : o))
+          );
+          if (filesModalOrder?.order_id === updated.order_id) {
+            setFilesModalOrder(updated);
+          }
+        }}
+        onShowToast={showToast}
+      />
     </div>
   );
 }

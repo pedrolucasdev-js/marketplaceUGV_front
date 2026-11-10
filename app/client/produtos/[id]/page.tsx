@@ -5,22 +5,17 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
-  ShoppingCart,
-  Heart,
   ChevronRight,
   Loader2,
   AlertCircle,
-  Home,
-  Boxes,
 } from 'lucide-react';
-import { useAuth } from '@/context/auth-context';
 import { Product, getProductById } from '@/lib/api';
 import { ProductGallery } from '@/components/product/product-gallery';
 import { ProductInfo } from '@/components/product/product-info';
 import { ProductActions } from '@/components/product/product-actions';
 import { ProductRelated } from '@/components/product/product-related';
 import { EditProductModal } from '@/components/product/edit-product-modal';
-import { CurrencySwitcher } from '@/components/currency/currency-switcher';
+import { EcommerceNavbar } from '@/components/ecommerce-navbar';
 
 
 interface ProductDetailPageProps {
@@ -30,8 +25,7 @@ interface ProductDetailPageProps {
 export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   const resolvedParams = React.use(params);
   const productId = Number(resolvedParams.id);
-  const router = useRouter();
-  const { user } = useAuth();
+
 
   const [product, setProduct] = useState<Product | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -72,7 +66,6 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
     }
   }, [productId]);
 
-  // Carregar estado de carrinho e favoritos
   useEffect(() => {
     fetchProduct();
 
@@ -168,70 +161,38 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   const isFavorite = favoriteIds.includes(product.item_id);
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#111216] text-[#191919] dark:text-zinc-100 antialiased">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#08090d] text-slate-900 dark:text-zinc-100 antialiased transition-colors duration-200">
       {/* Toast Feedback */}
       {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#191919] text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-3 duration-200">
+        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 dark:bg-zinc-800 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-3 duration-200">
           <div className="w-2 h-2 rounded-full bg-[#00a2ff]" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* Barra Superior / Header de Navegação */}
-      <header className="sticky top-0 z-40 bg-white/80 dark:bg-[#111216]/80 backdrop-blur-md border-b border-zinc-200 dark:border-zinc-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Voltar e Breadcrumb */}
-          <div className="flex items-center gap-3">
+      {/* Modern E-Commerce Navbar */}
+      <EcommerceNavbar hideSubnav={true} />
+
+      {/* Breadcrumb Bar */}
+      <div className="w-full bg-white dark:bg-[#12141c] border-b border-slate-200 dark:border-zinc-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-12 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2">
             <Link
-              href="/client/produtos_view"
-              className="p-2 rounded-xl text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+              href="/client/home"
+              className="text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 font-medium transition-colors"
             >
-              <ArrowLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Mercado</span>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Mercado</span>
             </Link>
-
-            <div className="hidden md:flex items-center gap-1.5 text-xs text-zinc-400">
-              <ChevronRight className="w-3.5 h-3.5 text-zinc-300 dark:text-zinc-600" />
-              <span className="capitalize">{product.asset_type}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-zinc-300 dark:text-zinc-600" />
-              <span className="text-[#191919] dark:text-zinc-200 font-medium truncate max-w-[200px]">
-                {product.title}
-              </span>
-            </div>
-          </div>
-
-          {/* Ferramentas: Seletor de Moeda (Dólar / Real), Favoritos e Carrinho */}
-          <div className="flex items-center gap-2.5">
-            <CurrencySwitcher onOpenConverter={() => setIsConverterOpen(true)} />
-
-            <Link
-              href="/client/favoritos"
-              className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition-colors relative"
-              title="Meus Favoritos"
-            >
-              <Heart className="w-4 h-4" />
-              {favoriteIds.length > 0 && (
-                <span className="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center">
-                  {favoriteIds.length}
-                </span>
-              )}
-            </Link>
-
-            <Link
-              href="/client/carrinho"
-              className="p-2.5 rounded-xl bg-[#00a2ff] hover:bg-[#008fe6] text-white transition-colors relative flex items-center gap-1.5 shadow-xs"
-              title="Meu Carrinho"
-            >
-              <ShoppingCart className="w-4 h-4" />
-              {cartCount > 0 && (
-                <span className="bg-white text-[#00a2ff] text-[10px] font-black px-1.5 py-0.2 rounded-full">
-                  {cartCount}
-                </span>
-              )}
-            </Link>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-700" />
+            <span className="capitalize text-slate-500 dark:text-zinc-400">{product.asset_type}</span>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-700" />
+            <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[240px]">
+              {product.title}
+            </span>
           </div>
         </div>
-      </header>
+      </div>
 
       {/* Conteúdo Principal da Single Product Page */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-12">

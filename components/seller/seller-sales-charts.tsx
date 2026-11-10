@@ -22,85 +22,69 @@ import {
   Calendar,
   Package,
   Layers,
-  Sparkles,
-  ArrowUpRight,
 } from 'lucide-react';
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from '@/components/ui/chart';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { formatBRL, formatRobux, brlToRobux } from '@/lib/currency';
+import { formatBRL } from '@/lib/currency';
+import { OrderItem } from '@/lib/api';
+
+export interface BestSellerChartItem {
+  productId?: number;
+  title?: string;
+  name?: string;
+  product?: { title?: string; name?: string };
+  totalQuantity?: number;
+  totalQty?: number;
+  totalRevenue?: number;
+  totalGross?: number;
+  percentage?: number;
+}
 
 interface SellerSalesChartsProps {
-  sales: any[];
-  bestSellers: any[];
+  sales: OrderItem[];
+  bestSellers: BestSellerChartItem[];
 }
 
 const CATEGORY_COLORS = [
   '#4f46e5', // indigo-600
   '#06b6d4', // cyan-500
-  '#10b981', // emerald-500
+  '#10b981', // emerald-500   
   '#f59e0b', // amber-500
   '#ec4899', // pink-500
   '#8b5cf6', // purple-500
   '#64748b', // slate-500
 ];
 
-const chartConfig = {
-  revenue: {
-    label: 'Receita (R$)',
-    color: '#4f46e5',
-  },
-  robux: {
-    label: 'Robux (R$)',
-    color: '#06b6d4',
-  },
-  quantity: {
-    label: 'Qtd. Vendida',
-    color: '#10b981',
-  },
-} satisfies ChartConfig;
 
 export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps) {
   const [metricTab, setMetricTab] = useState<'revenue' | 'quantity'>('revenue');
-
-  // Dados agrupados por dia para o gráfico temporal
   const timelineData = useMemo(() => {
     if (!sales || sales.length === 0) {
-      // Mock dinâmico de últimos 7 dias se ainda não houver histórico para mostrar gráfico elegante
       const days = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
       return days.map((d) => ({
         date: d,
         revenue: 0,
-        robux: 0,
         quantity: 0,
         orders: 0,
       }));
     }
 
-    const map = new Map<string, { date: string; revenue: number; robux: number; quantity: number }>();
+    const map = new Map<string, { date: string; revenue: number; quantity: number }>();
 
     for (const sale of sales) {
       const d = sale.created_at ? new Date(sale.created_at) : new Date();
       const formatted = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
       const qty = Number(sale.quantity || 1);
-      const price = Number(sale.price_at_purchase || sale.robux_at_purchase || sale.product?.price || 0);
+      const price = Number(sale.price_at_purchase || sale.product?.price || 0);
       const rev = price * qty;
-      const rbx = brlToRobux(rev);
 
-      const existing = map.get(formatted) || { date: formatted, revenue: 0, robux: 0, quantity: 0 };
+      const existing = map.get(formatted) || { date: formatted, revenue: 0, quantity: 0 };
       existing.revenue += rev;
-      existing.robux += rbx;
       existing.quantity += qty;
       map.set(formatted, existing);
     }
 
     const list = Array.from(map.values());
-    return list.length > 0 ? list : [{ date: 'Hoje', revenue: 0, robux: 0, quantity: 0 }];
+    return list.length > 0 ? list : [{ date: 'Hoje', revenue: 0, quantity: 0 }];
   }, [sales]);
 
   // Dados agrupados por categoria
@@ -124,12 +108,11 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
   // Top 5 produtos para gráfico de barras
   const topProductsChartData = useMemo(() => {
     if (!Array.isArray(bestSellers)) return [];
-    return bestSellers.slice(0, 5).map((p: any) => {
+    return bestSellers.slice(0, 5).map((p: BestSellerChartItem) => {
       const rawTitle = p?.title || p?.product?.title || p?.name || p?.product?.name;
       const title = rawTitle ? String(rawTitle) : `Item #${p?.productId || ''}`;
       const qty = Number(p?.totalQuantity ?? p?.totalQty ?? 0);
       const rev = Number(p?.totalRevenue ?? p?.totalGross ?? 0);
-      const rbx = Number(p?.totalRobux ?? 0);
       const pct = Number(p?.percentage ?? 0);
 
       return {
@@ -137,7 +120,6 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
         fullName: title,
         quantity: qty,
         revenue: rev,
-        robux: rbx,
         percentage: pct,
       };
     });
@@ -174,21 +156,19 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
           <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
             <button
               onClick={() => setMetricTab('revenue')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                metricTab === 'revenue'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${metricTab === 'revenue'
+                ? 'bg-white text-indigo-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               Faturamento (R$)
             </button>
             <button
               onClick={() => setMetricTab('quantity')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                metricTab === 'quantity'
-                  ? 'bg-white text-indigo-700 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${metricTab === 'quantity'
+                ? 'bg-white text-indigo-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+                }`}
             >
               Qtd. Unidades
             </button>
@@ -240,9 +220,6 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
                           <div className="pt-1 space-y-1 border-t border-slate-100">
                             <p className="text-emerald-600 font-extrabold text-sm">
                               {formatBRL(data.revenue)}
-                            </p>
-                            <p className="text-indigo-600 font-medium">
-                              ≈ {formatRobux(data.robux)} Robux
                             </p>
                             <p className="text-slate-500 text-[11px]">
                               {data.quantity} unidades vendidas
@@ -296,7 +273,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
                   Ranking dos Mais Vendidos
                 </CardTitle>
                 <CardDescription className="text-slate-500 text-xs">
-                  Quantidade de unidades compradas pelos jogadores Roblox.
+                  Quantidade de unidades compradas pelos clientes da loja.
                 </CardDescription>
               </div>
             </div>
@@ -337,9 +314,6 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
                               <p className="text-emerald-600 font-extrabold">
                                 Receita: {formatBRL(data.revenue)}
                               </p>
-                              <p className="text-indigo-600 text-[11px]">
-                                ≈ {formatRobux(data.robux)} Robux
-                              </p>
                             </div>
                           );
                         }
@@ -374,10 +348,10 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
               </span>
               <div>
                 <CardTitle className="text-base font-bold text-slate-900">
-                  Vendas por Categoria UGC
+                  Vendas por Categoria
                 </CardTitle>
                 <CardDescription className="text-slate-500 text-xs">
-                  Distribuição do faturamento por tipo de item 3D Roblox.
+                  Distribuição do faturamento por tipo de item e modelo 3D.
                 </CardDescription>
               </div>
             </div>

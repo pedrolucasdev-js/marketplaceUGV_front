@@ -30,7 +30,6 @@ export function CurrencySwitcher({
   return (
     <>
       <div className={`flex items-center gap-1.5 ${className}`}>
-        {/* Toggle Pill: R$ BRL vs $ USD */}
         <div className="flex items-center bg-[#f2f4f5] dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-0.5 rounded-xl shadow-2xs">
           <button
             type="button"
@@ -58,11 +57,7 @@ export function CurrencySwitcher({
             <span className="text-[11px] font-semibold">USD</span>
           </button>
         </div>
-
-
-
       </div>
-
     </>
   );
 }

@@ -21,25 +21,27 @@ import {
   ShieldAlert,
   Trash2,
   Layers,
+  Currency,
+  DollarSign,
+  HelpCircle,
+  MessageSquare,
 } from 'lucide-react';
+import { openJivoChat } from '@/lib/jivo';
 import { useAuth } from '@/context/auth-context';
 import {
   Product,
   AssetType,
   getProducts,
   resolveFileUrl,
+  getStoreHero,
+  StoreHero,
+  HeroSlideItem,
 } from '@/lib/api';
 import { useCurrency } from '@/context/currency-context';
 import { ProductCard } from '@/components/product/product-card';
 import { CreateProductModal } from '@/components/product/create-product-modal';
-import { RobuxIcon, RobloxVerifiedBadge } from '@/components/product/product-icons';
+import { EcommerceNavbar } from '@/components/ecommerce-navbar';
 
-// Re-exportações compatíveis para evitar quebras em outros componentes
-export {
-  RobuxIcon,
-  RobloxVerifiedBadge,
-  RobloxAvatarPlaceholder,
-} from '@/components/product/product-icons';
 
 export interface CartItem {
   product: Product;
@@ -60,10 +62,34 @@ export default function ProdutosViewPage() {
   const [selectedCategory, setSelectedCategory] = useState<AssetType | 'all'>('all');
   const [creatorFilter, setCreatorFilter] = useState<'all' | 'mine'>('all');
 
-  // Carrinho e Favoritos
-  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  // Carrinho e Favoritos (inicialização preguiçosa a partir do localStorage)
+  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const savedCart = localStorage.getItem('ugc_user_cart');
+      if (savedCart) {
+        const parsed = JSON.parse(savedCart);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((it: CartItem) => it?.product && Number(it.product.item_id) < 9000);
+        }
+      }
+    } catch { }
+    return [];
+  });
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
-  const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<number[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const savedFavs = localStorage.getItem('ugc_favorites_ids');
+      if (savedFavs) {
+        const parsedFavs = JSON.parse(savedFavs);
+        if (Array.isArray(parsedFavs)) {
+          return parsedFavs.filter((id: number) => Number(id) < 9000);
+        }
+      }
+    } catch { }
+    return [];
+  });
 
   // Menu lateral drawer
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
@@ -74,6 +100,7 @@ export default function ProdutosViewPage() {
 
   // Slide ativo do Hero Carousel
   const [currentHeroSlide, setCurrentHeroSlide] = useState<number>(0);
+  const [storeHero, setStoreHero] = useState<StoreHero | null>(null);
 
   // Toast feedback
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -118,37 +145,49 @@ export default function ProdutosViewPage() {
   }, [creatorFilter, selectedCategory, searchQuery, user]);
 
   useEffect(() => {
-    fetchDbProducts();
+    let isCancelled = false;
 
-    // Sincroniza carrinho do localStorage e remove resquícios de produtos fakes
-    try {
-      const savedCart = localStorage.getItem('ugc_user_cart');
-      if (savedCart) {
-        const parsed = JSON.parse(savedCart);
-        if (Array.isArray(parsed)) {
-          const realItemsOnly = parsed.filter((it: CartItem) => it?.product && Number(it.product.item_id) < 9000);
-          setCartItems(realItemsOnly);
-          localStorage.setItem('ugc_user_cart', JSON.stringify(realItemsOnly));
-        } else {
-          setCartItems([]);
-        }
-      } else {
-        setCartItems([]);
-      }
-
-      const savedFavs = localStorage.getItem('ugc_favorites_ids');
-      if (savedFavs) {
-        const parsedFavs = JSON.parse(savedFavs);
-        if (Array.isArray(parsedFavs)) {
-          const realFavs = parsedFavs.filter((id: number) => Number(id) < 9000);
-          setFavoriteIds(realFavs);
-          localStorage.setItem('ugc_favorites_ids', JSON.stringify(realFavs));
-        }
-      }
-    } catch {
-      setCartItems([]);
+    const params: Parameters<typeof getProducts>[0] = { limit: 100 };
+    if (creatorFilter === 'mine' && user?.user_id) {
+      params.creator_id = user.user_id;
     }
-  }, [fetchDbProducts]);
+    if (selectedCategory !== 'all') {
+      params.asset_type = selectedCategory;
+    }
+    if (searchQuery.trim()) {
+      params.search = searchQuery.trim();
+    }
+
+    getProducts(params)
+      .then((res) => {
+        if (!isCancelled) {
+          setDbProducts(res.data.products || []);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) {
+          setApiError('Banco de dados Fastify em modo de cache local.');
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      });
+
+    // Carrega a configuração dinâmica da Hero Page definida pelo Master
+    getStoreHero()
+      .then((res) => {
+        if (!isCancelled && res?.data) {
+          setStoreHero(res.data);
+        }
+      })
+      .catch(() => { });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [creatorFilter, selectedCategory, searchQuery, user]);
 
   // Salvar alterações do carrinho
   const updateCart = (items: CartItem[]) => {
@@ -176,9 +215,11 @@ export default function ProdutosViewPage() {
     showToast(`"${product.title}" adicionado ao carrinho!`);
   };
 
-  const handleRemoveFromCart = (productId: number, e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const handleRemoveFromCart = (productId: number, e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     const updated = cartItems.filter((it) => it.product.item_id !== productId);
     updateCart(updated);
     showToast('Item removido do carrinho.');
@@ -200,16 +241,10 @@ export default function ProdutosViewPage() {
     } catch { }
   };
 
-  // Combina mostruário oficial + produtos reais do banco de dados Fastify
   const allProducts = useMemo(() => {
-    // Evita duplicatas se algum item do mostruário existir no banco
-    const dbIds = new Set(dbProducts.map((p) => p.item_id));
-
-
     return [...dbProducts];
   }, [dbProducts]);
 
-  // Filtragem no cliente
   const filteredProducts = useMemo(() => {
     let result = [...allProducts];
 
@@ -237,16 +272,22 @@ export default function ProdutosViewPage() {
     return result;
   }, [allProducts, searchQuery, selectedCategory, creatorFilter, user]);
 
-  // Dados dos slides do Hero Showcase
-  const heroSlides = [
+  const defaultHeroSlides = [
     {
       tag: 'PRODUTOS EXCLUSIVOS',
       title: 'Compre itens únicos para publicar no seu projeto.',
       subtitle:
         'Escolha produtos com estoque exclusivo e licença única para evitar cópias.',
       buttonText: 'Ver exclusivos',
+      buttonLink: '/client/produtos_view',
+      secondaryText: 'Explorar Catálogo',
+      secondaryLink: '/client/produtos_view',
       image: '/images/hero-wings.jpg',
+      banner: '',
       badge: 'Apenas 1 licença',
+      layoutMode: 'side_image' as const,
+      textAlign: 'left' as const,
+      overlayOpacity: 60,
     },
     {
       tag: 'ESPECIAL HALLOWEEN',
@@ -254,8 +295,15 @@ export default function ProdutosViewPage() {
       subtitle:
         'Abóboras, fantasias e itens temáticos desenvolvidos por criadores UGC verificados.',
       buttonText: 'Explorar Halloween',
+      buttonLink: '/client/produtos_view',
+      secondaryText: '',
+      secondaryLink: '',
       image: '/images/pumpkin-warrior.jpg',
+      banner: '',
       badge: 'Edição Limitada',
+      layoutMode: 'side_image' as const,
+      textAlign: 'left' as const,
+      overlayOpacity: 60,
     },
     {
       tag: 'DESTAQUES DA SEMANA',
@@ -263,458 +311,287 @@ export default function ProdutosViewPage() {
       subtitle:
         'Modelos 3D com malha otimizada e arquivos prontos para download imediato.',
       buttonText: 'Ver Colecionáveis',
+      buttonLink: '/client/produtos_view',
+      secondaryText: '',
+      secondaryLink: '',
       image: '/images/burger-car.jpg',
+      banner: '',
       badge: 'Script & 3D Pronto',
+      layoutMode: 'side_image' as const,
+      textAlign: 'left' as const,
+      overlayOpacity: 60,
     },
   ];
+
+  const heroSlides = useMemo(() => {
+    if (!storeHero) {
+      return defaultHeroSlides;
+    }
+
+    const primarySlide = {
+      tag: storeHero.tag || 'PRODUTOS EXCLUSIVOS',
+      title: storeHero.title || 'Compre itens únicos para publicar no seu projeto.',
+      subtitle: storeHero.subtitle || '',
+      buttonText: storeHero.button_text || 'Ver exclusivos',
+      buttonLink: storeHero.button_link || '/client/produtos_view',
+      secondaryText: storeHero.secondary_text || '',
+      secondaryLink: storeHero.secondary_link || '',
+      image: storeHero.image_url || '/images/hero-wings.jpg',
+      banner: storeHero.banner_url || '',
+      badge: storeHero.badge || '',
+      layoutMode: storeHero.layout_mode || 'side_image',
+      textAlign: storeHero.text_align || 'left',
+      overlayOpacity: storeHero.overlay_opacity ?? 60,
+    };
+
+    if (storeHero.slides_json) {
+      try {
+        const parsed = JSON.parse(storeHero.slides_json);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return [
+            primarySlide,
+            ...parsed.map((s: HeroSlideItem) => ({
+              tag: s.tag || 'DESTAQUE',
+              title: s.title || primarySlide.title,
+              subtitle: s.subtitle || '',
+              buttonText: s.buttonText || primarySlide.buttonText,
+              buttonLink: s.buttonLink || primarySlide.buttonLink,
+              secondaryText: s.secondaryText || '',
+              secondaryLink: s.secondaryLink || '',
+              image: s.image || primarySlide.image,
+              banner: s.banner || primarySlide.banner,
+              badge: s.badge || primarySlide.badge,
+              layoutMode: s.layoutMode || primarySlide.layoutMode,
+              textAlign: s.textAlign || primarySlide.textAlign,
+              overlayOpacity: s.overlayOpacity ?? primarySlide.overlayOpacity,
+            })),
+          ];
+        }
+      } catch { }
+    }
+
+    return [primarySlide];
+  }, [storeHero]);
 
   const currentSlide = heroSlides[currentHeroSlide] || heroSlides[0];
 
   // Cálculo total do carrinho
-  const cartTotalRobux = cartItems.reduce((acc, it) => {
+  const cartTotalBRL = cartItems.reduce((acc, it) => {
     const p = it.product;
     const priceNum = Number(p.price) || 0;
     return acc + priceNum * it.quantity;
   }, 0);
 
   return (
-    <div className="min-h-screen bg-[#08090d] text-white flex flex-col font-sans antialiased selection:bg-[#0070f3]/30">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#08090d] text-slate-900 dark:text-white flex flex-col font-sans antialiased selection:bg-indigo-500/20 selection:text-indigo-900 dark:selection:bg-[#0070f3]/30 transition-colors duration-200">
       {/* Toast Feedback Flutuante */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
-          <div className="px-4 py-2.5 rounded-xl bg-[#141620] border border-zinc-700/80 text-white text-xs font-semibold shadow-2xl flex items-center gap-2">
+          <div className="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-[#141620] border border-slate-700 dark:border-zinc-700/80 text-white text-xs font-semibold shadow-2xl flex items-center gap-2">
             <Check className="w-4 h-4 text-emerald-400" />
             <span>{toastMessage}</span>
           </div>
         </div>
       )}
 
+      {/* NAVBAR OFICIAL ESTILO E-COMMERCE */}
+      <EcommerceNavbar
+        searchQuery={searchQuery}
+        onSearchChange={(q) => setSearchQuery(q)}
+        onSearchSubmit={() => fetchDbProducts()}
+        selectedCategory={selectedCategory}
+        onSelectCategory={(cat) => setSelectedCategory(cat as AssetType | 'all')}
+        cartItemsCount={cartItems.length}
+        cartItems={cartItems}
+        onRemoveFromCart={(id) => handleRemoveFromCart(id)}
+      />
+
       {/* =========================================================================
-       * 1. HEADER PRINCIPAL (Exatamente como a barra superior da imagem)
+       * SEÇÃO HERO PAGE: DINÂMICA (BANNER ATRÁS OU IMAGEM ÚNICA NO CANTO)
        * ========================================================================= */}
-      <header className="w-full bg-[#0b0d13] border-b border-[#1c1f2a] sticky top-0 z-40 px-3 sm:px-6 py-2.5">
-        <div className="max-w-[1580px] mx-auto flex items-center justify-between gap-2 sm:gap-4">
-          {/* Lado Esquerdo: Botão Chevron ">" e Logo "UGC Creators Devs" */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      {storeHero?.is_active !== false && (
+        <section className="w-full max-w-[1580px] mx-auto px-4 sm:px-8 pt-8 pb-6 relative group/hero">
+          <div className="absolute top-10 left-10 w-96 h-96 bg-blue-600/10 rounded-full blur-[120px] pointer-events-none" />
+          <div className="absolute top-10 right-10 w-96 h-96 bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
 
-
-            {/* Botão de Toggle da Sidebar ">" */}
+          {heroSlides.length > 1 && (
             <button
-              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="w-8 h-8 rounded-lg bg-[#141620] hover:bg-[#1f2230] border border-zinc-800 text-zinc-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              title="Abrir navegação lateral"
+              onClick={() =>
+                setCurrentHeroSlide((prev) => (prev === 0 ? heroSlides.length - 1 : prev - 1))
+              }
+              className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#141620]/80 hover:bg-[#1f2230] border border-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center transition-all z-20 cursor-pointer shadow-lg"
+              title="Slide anterior"
             >
-              <ChevronRight
-                className={`w-4 h-4 transition-transform duration-200 ${isSidebarOpen ? 'rotate-180' : ''
-                  }`}
-              />
+              <ChevronLeft className="w-4 h-4" />
             </button>
+          )}
 
-            {/* Logo UGC */}
-            <Link href="/client/home" className="flex items-center gap-2.5 group">
-              <div className="flex flex-col">
-                <span className="font-extrabold text-sm tracking-tight text-white group-hover:text-blue-400 transition-colors leading-tight">
-                  Blox Tradder
-                </span>
-                <span className="text-[10px] text-zinc-400 font-medium">
-                  Venda rapido e facil
-                </span>
-              </div>
-            </Link>
-          </div>
-
-          {/* Centro: Barra de Pesquisa Estilizada */}
-          <div className="relative flex-1 max-w-xl mx-2 sm:mx-4 hidden md:block">
-            <div className="flex items-center w-full h-10 px-4 rounded-full bg-[#12141c] border border-zinc-800 focus-within:border-zinc-600 focus-within:ring-1 focus-within:ring-blue-500/40 transition-all">
-              <input
-                type="text"
-                placeholder="Buscar cabelos, acessórios, mapas, scripts..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full text-xs text-white placeholder-zinc-500 bg-transparent outline-none pr-2"
-              />
-              <button
-                type="button"
-                onClick={() => fetchDbProducts()}
-                className="w-7 h-7 rounded-full bg-[#1b1e2b] hover:bg-blue-600 text-zinc-400 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-                title="Pesquisar"
-              >
-                <Search className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Lado Direito: Entrar, Vender, PT-BR, Avatar e Carrinho */}
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {/* Botão Entrar */}
-            {isAuthenticated && user ? (
-              null
-            ) : (
-              <Link
-                href="/auth/login"
-                className="h-8 px-3.5 rounded-lg bg-[#141620] hover:bg-[#1e2230] border border-zinc-800 text-xs font-semibold text-zinc-200 hover:text-white flex items-center transition-colors"
-              >
-                Entrar
-              </Link>
-            )}
-
-            {/* Seletor PT-BR / Moeda */}
-            <button
-              onClick={() => setIsCurrencyModalOpen(true)}
-              className="h-8 px-2.5 sm:px-3 rounded-lg bg-[#141620] hover:bg-[#1e2230] border border-zinc-800 text-xs font-semibold text-zinc-300 flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="Alternar moeda e idioma"
-            >
-              <Globe className="w-3.5 h-3.5 text-blue-400" />
-              <span className="hidden sm:inline">PT-BR</span>
-              <ChevronDown className="w-3 h-3 text-zinc-500" />
-            </button>
-
-       
-            <Link
-              href={isAuthenticated ? (isCreatorOrAdmin ? '/admin/perfil' : '/client/perfil') : '/auth/login'}
-              className="w-8 h-8 rounded-full bg-[#fbd5b5] text-zinc-900 border border-zinc-700 flex items-center justify-center font-bold text-xs overflow-hidden hover:ring-2 hover:ring-blue-500 transition-all shrink-0"
-              title={user ? user.username : 'Fazer login'}
-            >
-              {user?.avatar_url ? (
+          {/* MODO 1: BANNER ATRÁS (FULL BACKGROUND BANNER) */}
+          {currentSlide.layoutMode === 'banner_background' ? (
+            <div className="relative rounded-3xl overflow-hidden min-h-[380px] sm:min-h-[460px] flex items-center p-6 sm:p-14 border border-zinc-800/80 shadow-2xl bg-zinc-950">
+              {currentSlide.banner ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={user.avatar_url} alt={user.username} className="w-full h-full object-cover" />
+                <img
+                  src={resolveFileUrl(currentSlide.banner)}
+                  alt="Banner Hero"
+                  className="absolute inset-0 w-full h-full object-cover object-center"
+                />
               ) : (
-                <span>{user ? user.username[0]?.toUpperCase() : 'U'}</span>
+                <div className="absolute inset-0 bg-gradient-to-r from-blue-900 via-indigo-950 to-purple-950" />
               )}
-            </Link>
 
-        
-            <div className="relative">
-              <button
-                onClick={() => setIsCartOpen(!isCartOpen)}
-                className="relative w-8 h-8 rounded-lg bg-[#141620] hover:bg-[#1e2230] border border-zinc-800 flex items-center justify-center text-zinc-300 hover:text-white transition-colors cursor-pointer"
-                title="Carrinho de compras"
+              {/* Máscara de opacidade personalizada */}
+              <div
+                className="absolute inset-0 bg-black transition-opacity"
+                style={{ opacity: (currentSlide.overlayOpacity ?? 60) / 100 }}
+              />
+
+              <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/15 rounded-full blur-[140px] pointer-events-none" />
+              <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-violet-500/15 rounded-full blur-[140px] pointer-events-none" />
+
+              <div
+                className={`relative z-10 w-full max-w-3xl space-y-5 ${currentSlide.textAlign === 'center'
+                  ? 'mx-auto text-center items-center'
+                  : currentSlide.textAlign === 'right'
+                    ? 'ml-auto text-right items-end'
+                    : 'text-left items-start'
+                  }`}
               >
-                <ShoppingCart className="w-4 h-4" />
-                {cartItems.length > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-md">
-                    {cartItems.length}
-                  </span>
+                {currentSlide.tag && (
+                  <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-300 text-[10px] font-bold tracking-wider uppercase backdrop-blur-md">
+                    <Sparkles className="w-3 h-3 text-blue-400" />
+                    <span>{currentSlide.tag}</span>
+                  </div>
                 )}
-              </button>
 
-              {/* POPUP / GAVETA DO CARRINHO */}
-              {isCartOpen && (
-                <div className="absolute right-0 top-11 w-80 sm:w-88 bg-[#12141c] border border-zinc-800 rounded-2xl p-4 shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 text-white">
-                  {/* Cabeçalho do Carrinho */}
-                  <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-white">
-                        Carrinho de compras ({cartItems.length})
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <ShoppingCart className="w-4 h-4 text-zinc-400" />
-                      <button
-                        onClick={() => setIsCartOpen(false)}
-                        className="text-zinc-400 hover:text-white p-1 rounded transition-colors cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
+                <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.12] drop-shadow-xl">
+                  {currentSlide.title}
+                </h1>
 
-                  {/* Lista de Itens com Checkbox */}
-                  <div className="py-3 space-y-3 max-h-64 overflow-y-auto no-scrollbar">
-                    {cartItems.length === 0 ? (
-                      <div className="text-center py-6 text-xs text-zinc-500">
-                        Seu carrinho está vazio.
-                      </div>
-                    ) : (
-                      cartItems.map((item) => {
-                        const thumb = resolveFileUrl(
-                          item.product.image_front_url || item.product.thumbnail_url
-                        );
-                        return (
-                          <div
-                            key={item.product.item_id}
-                            className="flex items-center gap-2.5 p-2 rounded-xl bg-[#0e1017] border border-zinc-800/80 group"
-                          >
-                            <input
-                              type="checkbox"
-                              defaultChecked
-                              className="w-3.5 h-3.5 rounded border-zinc-700 text-blue-600 focus:ring-0 accent-blue-600 cursor-pointer"
-                            />
-                            <div className="w-10 h-10 rounded-lg bg-[#141620] overflow-hidden flex items-center justify-center shrink-0 p-1">
-                              {thumb ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={thumb}
-                                  alt={item.product.title}
-                                  className="w-full h-full object-contain"
-                                />
-                              ) : (
-                                <div className="text-[8px] text-zinc-600">3D</div>
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <h4 className="text-xs font-medium text-zinc-200 truncate leading-snug">
-                                {item.product.title}
-                              </h4>
-                              <div className="flex items-center gap-2 mt-0.5">
-                                <span className="text-xs font-extrabold text-white flex items-center gap-0.5">
-                                  <RobuxIcon className="w-3 h-3 text-zinc-300" />
-                                  {item.product.price}
-                                </span>
-                                <span className="text-[10px] text-zinc-500 line-through">
-                                  {Math.round(Number(item.product.price) * 1.25)}
-                                </span>
-                              </div>
-                            </div>
-                            <button
-                              onClick={(e) => handleRemoveFromCart(item.product.item_id, e)}
-                              className="text-zinc-500 hover:text-red-400 p-1 transition-colors cursor-pointer"
-                              title="Remover"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
+                {currentSlide.subtitle && (
+                  <p className="text-xs sm:text-base text-zinc-200/90 max-w-xl leading-relaxed drop-shadow-md">
+                    {currentSlide.subtitle}
+                  </p>
+                )}
 
-                  {/* Linha de Economia Plus */}
-                  <div className="py-2 px-3 rounded-lg bg-[#161822] border border-zinc-800 flex items-center justify-between text-[11px] text-zinc-300 mb-3">
-                    <span className="flex items-center gap-1.5 text-zinc-300">
-                      <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-                      Economize 7 com o Plus
-                    </span>
-                  </div>
-
-                  {/* Resumo Total */}
-                  <div className="flex items-center justify-between pb-3 text-xs">
-                    <span className="text-zinc-400">Total: {cartItems.length} itens</span>
-                    <span className="text-sm font-extrabold text-white flex items-center gap-1">
-                      <RobuxIcon className="w-3.5 h-3.5 text-zinc-200" />
-                      {cartTotalRobux}
-                    </span>
-                  </div>
-
-                  {/* Botão Comprar */}
+                <div
+                  className={`flex flex-wrap items-center gap-3.5 pt-2 ${currentSlide.textAlign === 'center'
+                    ? 'justify-center'
+                    : currentSlide.textAlign === 'right'
+                      ? 'justify-end'
+                      : 'justify-start'
+                    }`}
+                >
                   <Link
-                    href="/client/carrinho"
-                    className="w-full py-2.5 rounded-xl bg-[#0070f3] hover:bg-[#0060df] text-white text-xs font-bold flex items-center justify-center transition-all shadow-lg shadow-blue-500/20 active:scale-[0.98]"
+                    href={currentSlide.buttonLink || '/client/produtos_view'}
+                    className="px-7 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-bold shadow-xl shadow-blue-600/30 transition-all cursor-pointer active:scale-95"
                   >
-                    Comprar
+                    {currentSlide.buttonText || 'Ver exclusivos'}
                   </Link>
 
-                  {/* Aviso de Fundos */}
-                  <p className="text-[10px] text-zinc-500 text-center mt-2.5">
-                    Você não tem fundos suficientes para esta transação
-                  </p>
+                  {currentSlide.secondaryText && (
+                    <Link
+                      href={currentSlide.secondaryLink || '/client/produtos_view'}
+                      className="px-7 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-white text-xs sm:text-sm font-semibold transition-all cursor-pointer"
+                    >
+                      {currentSlide.secondaryText}
+                    </Link>
+                  )}
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* =========================================================================
-       * 2. SUB-BARRA DE NAVEGAÇÃO (Categorias, Ofertas, Exclusivos, Favoritos...)
-       * ========================================================================= */}
-      <nav className="w-full bg-[#0a0b10] border-b border-[#181a24] px-3 sm:px-6 py-2 text-xs">
-        <div className="max-w-[1580px] mx-auto flex items-center justify-between gap-4 overflow-x-auto no-scrollbar">
-          {/* Lado Esquerdo: Tag Pin Produtos digitais */}
-          <div className="flex items-center gap-2 shrink-0">
-            <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-            <span className="font-bold text-white">Produtos digitais</span>
-            <span className="text-zinc-500 text-[11px]">Compra internacional</span>
-          </div>
-
-          {/* Centro: Links de Navegação */}
-          <div className="flex items-center gap-4 sm:gap-6 shrink-0">
-            {/* Dropdown Categorias */}
-            <div className="relative group">
-              <button className="flex items-center gap-1 text-zinc-300 hover:text-white font-medium transition-colors cursor-pointer">
-                <span>Categorias</span>
-                <ChevronDown className="w-3 h-3 text-zinc-500" />
-              </button>
-              <div className="absolute top-full left-0 mt-1 w-44 bg-[#12141c] border border-zinc-800 rounded-xl p-1.5 shadow-2xl opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-all z-30">
-                <button
-                  onClick={() => setSelectedCategory('all')}
-                  className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors ${selectedCategory === 'all' ? 'bg-blue-600/20 text-blue-400 font-bold' : 'text-zinc-300 hover:bg-zinc-800'
-                    }`}
-                >
-                  Todas as Categorias
-                </button>
-                <button
-                  onClick={() => setSelectedCategory('hat')}
-                  className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors ${selectedCategory === 'hat' ? 'bg-blue-600/20 text-blue-400 font-bold' : 'text-zinc-300 hover:bg-zinc-800'
-                    }`}
-                >
-                  Chapéus & Capuzes
-                </button>
-                <button
-                  onClick={() => setSelectedCategory('shirt')}
-                  className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors ${selectedCategory === 'shirt' ? 'bg-blue-600/20 text-blue-400 font-bold' : 'text-zinc-300 hover:bg-zinc-800'
-                    }`}
-                >
-                  Camisas
-                </button>
-                <button
-                  onClick={() => setSelectedCategory('pants')}
-                  className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors ${selectedCategory === 'pants' ? 'bg-blue-600/20 text-blue-400 font-bold' : 'text-zinc-300 hover:bg-zinc-800'
-                    }`}
-                >
-                  Calças
-                </button>
-                <button
-                  onClick={() => setSelectedCategory('accessory')}
-                  className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors ${selectedCategory === 'accessory' ? 'bg-blue-600/20 text-blue-400 font-bold' : 'text-zinc-300 hover:bg-zinc-800'
-                    }`}
-                >
-                  Acessórios
-                </button>
-                <button
-                  onClick={() => setSelectedCategory('gear')}
-                  className={`w-full text-left px-3 py-1.5 text-xs rounded-lg transition-colors ${selectedCategory === 'gear' ? 'bg-blue-600/20 text-blue-400 font-bold' : 'text-zinc-300 hover:bg-zinc-800'
-                    }`}
-                >
-                  Equipamentos
-                </button>
               </div>
             </div>
-
-            <button
-              onClick={() => showToast('Filtrando pelas melhores ofertas!')}
-              className="text-zinc-400 hover:text-white transition-colors cursor-pointer"
-            >
-              Ofertas
-            </button>
-            <button
-              onClick={() => showToast('Exibindo itens mais vendidos!')}
-              className="text-zinc-400 hover:text-white transition-colors cursor-pointer"
-            >
-              Mais vendidos
-            </button>
-            <button
-              onClick={() => showToast('Itens com estoque exclusivo filtrados!')}
-              className="text-zinc-400 hover:text-white transition-colors cursor-pointer"
-            >
-              Exclusivos
-            </button>
-            <button
-              onClick={() => showToast('Módulo de pedidos personalizados disponível em breve!')}
-              className="text-zinc-400 hover:text-white transition-colors cursor-pointer"
-            >
-              Pedidos personalizados
-            </button>
-          </div>
-
-          {/* Lado Direito: Favoritos e Minha Conta */}
-          <div className="flex items-center gap-4 shrink-0">
-            <Link
-              href="/client/favoritos"
-              className="text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
-            >
-              <span>Favoritos</span>
-              {favoriteIds.length > 0 && (
-                <span className="text-[10px] bg-rose-500/20 text-rose-400 px-1.5 rounded-full font-bold">
-                  {favoriteIds.length}
-                </span>
-              )}
-            </Link>
-            <Link
-              href={isAuthenticated ? '/client/perfil' : '/auth/login'}
-              className="text-zinc-400 hover:text-white transition-colors"
-            >
-              Minha conta
-            </Link>
-          </div>
-        </div>
-      </nav>
-
-      {/* =========================================================================
-       * 3. HERO SHOWCASE COM BANNER 3D (Design idêntico ao da imagem)
-       * ========================================================================= */}
-      <section className="w-full max-w-[1580px] mx-auto px-4 sm:px-8 pt-8 pb-6 relative">
-        {/* Luzes de fundo atmosféricas sutis */}
-        <div className="absolute top-10 left-10 w-96 h-96 bg-blue-600/10 rounded-full blur-[120px] pointer-events-none" />
-        <div className="absolute top-10 right-10 w-96 h-96 bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
-
-        {/* Botão de navegação circular da esquerda "<" */}
-        <button
-          onClick={() =>
-            setCurrentHeroSlide((prev) => (prev === 0 ? heroSlides.length - 1 : prev - 1))
-          }
-          className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#141620]/80 hover:bg-[#1f2230] border border-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center transition-all z-20 cursor-pointer shadow-lg"
-          title="Slide anterior"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-
-        {/* Conteúdo Principal do Banner */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center px-4 sm:px-8">
-          {/* Lado Esquerdo do Banner: Título, Tag e Botão */}
-          <div className="lg:col-span-7 space-y-5">
-            {/* Pill Tag */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#131726] border border-blue-500/30 text-blue-400 text-[10px] font-bold tracking-wider uppercase">
-              {currentSlide.tag}
-            </div>
-
-            {/* Título Principal */}
-            <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-[1.12] max-w-xl">
-              {currentSlide.title}
-            </h1>
-
-            {/* Subtítulo */}
-            <p className="text-xs sm:text-sm text-zinc-400 max-w-md leading-relaxed font-normal">
-              {currentSlide.subtitle}
-            </p>
-
-            {/* Botão CTA Principal */}
-            <div className="pt-2">
-              <button
-                onClick={() => {
-                  showToast('Exibindo produtos exclusivos do catálogo!');
-                }}
-                className="px-6 py-3 rounded-xl bg-[#0070f3] hover:bg-[#0060df] text-white text-xs sm:text-sm font-bold shadow-xl shadow-blue-600/25 transition-all active:scale-95 cursor-pointer"
+          ) : (
+            /* MODO 2: IMAGEM ÚNICA NO CANTO (SIDE 3D CARD / CORNER IMAGE) */
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center px-4 sm:px-8">
+              <div
+                className={`lg:col-span-7 space-y-5 ${currentSlide.textAlign === 'center'
+                  ? 'text-center'
+                  : currentSlide.textAlign === 'right'
+                    ? 'text-right'
+                    : 'text-left'
+                  }`}
               >
-                {currentSlide.buttonText}
-              </button>
-            </div>
-          </div>
+                {currentSlide.tag && (
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#131726] border border-blue-500/30 text-blue-400 text-[10px] font-bold tracking-wider uppercase">
+                    <Sparkles className="w-3 h-3" />
+                    <span>{currentSlide.tag}</span>
+                  </div>
+                )}
 
-          {/* Lado Direito do Banner: Card 3D Glossy com Badge */}
-          <div className="lg:col-span-5 flex justify-center lg:justify-end">
-            <div className="relative w-full max-w-[420px] aspect-[4/3] rounded-3xl bg-[#10121a] border border-zinc-800/80 shadow-2xl p-6 flex items-center justify-center overflow-hidden group">
-              {/* Glow sutil dentro do card */}
-              <div className="absolute inset-0 bg-radial-gradient from-blue-500/10 via-transparent to-transparent opacity-80" />
+                <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-[1.12] max-w-xl">
+                  {currentSlide.title}
+                </h1>
 
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={currentSlide.image}
-                alt="Destaque UGC"
-                className="w-full h-full object-contain drop-shadow-2xl transition-transform duration-500 group-hover:scale-105"
-              />
+                {currentSlide.subtitle && (
+                  <p className="text-xs sm:text-sm text-zinc-400 max-w-md leading-relaxed font-normal">
+                    {currentSlide.subtitle}
+                  </p>
+                )}
 
-              {/* Tag Overlaid no canto inferior direito */}
-              <div className="absolute bottom-4 right-4 px-3 py-1 rounded-lg bg-[#141622]/90 backdrop-blur-md border border-zinc-700/80 text-[10px] font-semibold text-zinc-200 shadow-md">
-                {currentSlide.badge}
+                <div
+                  className={`flex flex-wrap items-center gap-3 pt-2 ${currentSlide.textAlign === 'center'
+                    ? 'justify-center'
+                    : currentSlide.textAlign === 'right'
+                      ? 'justify-end'
+                      : 'justify-start'
+                    }`}
+                >
+                  <Link
+                    href={currentSlide.buttonLink || '/client/produtos_view'}
+                    className="px-6 py-3 rounded-xl bg-[#0070f3] hover:bg-[#0060df] text-white text-xs sm:text-sm font-bold shadow-xl shadow-blue-600/25 transition-all active:scale-95 cursor-pointer inline-flex items-center"
+                  >
+                    {currentSlide.buttonText || 'Ver exclusivos'}
+                  </Link>
+
+                  {currentSlide.secondaryText && (
+                    <Link
+                      href={currentSlide.secondaryLink || '/client/produtos_view'}
+                      className="px-6 py-3 rounded-xl bg-[#141620] hover:bg-[#1f2230] border border-zinc-800 text-zinc-300 text-xs sm:text-sm font-semibold transition-all cursor-pointer inline-flex items-center"
+                    >
+                      {currentSlide.secondaryText}
+                    </Link>
+                  )}
+                </div>
+              </div>
+
+              {/* Lado Direito do Banner: Card 3D Glossy com Badge */}
+              <div className="lg:col-span-5 flex justify-center lg:justify-end">
+                <div className="relative w-full max-w-[420px] aspect-[4/3] rounded-3xl bg-[#10121a] border border-zinc-800/80 shadow-2xl p-6 flex items-center justify-center overflow-hidden group">
+                  <div className="absolute inset-0 bg-radial-gradient from-blue-500/10 via-transparent to-transparent opacity-80" />
+
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={resolveFileUrl(currentSlide.image) || '/images/hero-wings.jpg'}
+                    alt="Destaque UGC"
+                    className="w-full h-full object-contain drop-shadow-2xl transition-transform duration-500 group-hover:scale-105"
+                  />
+
+                  {currentSlide.badge && (
+                    <div className="absolute bottom-4 right-4 px-3 py-1 rounded-lg bg-[#141622]/90 backdrop-blur-md border border-zinc-700/80 text-[10px] font-semibold text-zinc-200 shadow-md">
+                      {currentSlide.badge}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* Indicadores de Slide (Dots o • o) */}
-        <div className="flex items-center justify-center gap-2 pt-6">
-          {heroSlides.map((_, idx) => (
-            <button
-              key={idx}
-              onClick={() => setCurrentHeroSlide(idx)}
-              className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${currentHeroSlide === idx ? 'w-6 bg-blue-500' : 'w-2 bg-zinc-700 hover:bg-zinc-500'
-                }`}
-              title={`Ir para slide ${idx + 1}`}
-            />
-          ))}
-        </div>
-      </section>
+          {/* Indicadores de Slide (Dots o • o) */}
+          {heroSlides.length > 1 && (
+            <div className="flex items-center justify-center gap-2 pt-6">
+              {heroSlides.map((_, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => setCurrentHeroSlide(idx)}
+                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${currentHeroSlide === idx ? 'w-6 bg-blue-500' : 'w-2 bg-zinc-700 hover:bg-zinc-500'
+                    }`}
+                  title={`Ir para slide ${idx + 1}`}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* =========================================================================
        * 4. SEÇÃO "MERCADO": BARRA DE FERRAMENTAS E FILTROS
@@ -722,7 +599,7 @@ export default function ProdutosViewPage() {
       <section className="w-full max-w-[1580px] mx-auto px-4 sm:px-8 pt-4 pb-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3">
           {/* Título Mercado */}
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             Mercado
           </h2>
 
@@ -730,13 +607,13 @@ export default function ProdutosViewPage() {
           <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
             {/* Input Pesquisar */}
             <div className="relative flex-1 sm:w-60">
-              <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Pesquisar"
+                placeholder="Pesquisar itens..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-9 pl-8 pr-3 rounded-lg bg-[#12141c] border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:border-zinc-700 outline-none"
+                className="w-full h-9 pl-8 pr-3 rounded-xl bg-white dark:bg-[#12141c] border border-slate-300 dark:border-zinc-800 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-500 focus:border-indigo-600 dark:focus:border-zinc-700 outline-none transition-colors shadow-2xs"
               />
             </div>
 
@@ -745,23 +622,23 @@ export default function ProdutosViewPage() {
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value as AssetType | 'all')}
-                className="h-9 pl-3 pr-8 rounded-lg bg-[#12141c] border border-zinc-800 text-xs font-medium text-zinc-200 appearance-none cursor-pointer focus:outline-none hover:border-zinc-700"
+                className="h-9 pl-3 pr-8 rounded-xl bg-white dark:bg-[#12141c] border border-slate-300 dark:border-zinc-800 text-xs font-semibold text-slate-800 dark:text-zinc-200 appearance-none cursor-pointer focus:outline-none hover:border-slate-400 dark:hover:border-zinc-700 transition-colors shadow-2xs"
               >
-                <option value="all">Todas</option>
-                <option value="hat">Chapéus</option>
-                <option value="shirt">Camisas</option>
-                <option value="pants">Calças</option>
-                <option value="accessory">Acessórios</option>
-                <option value="gear">Equipamentos</option>
-                <option value="other">Outros</option>
+                <option value="all" className="dark:bg-zinc-900">Todas</option>
+                <option value="hat" className="dark:bg-zinc-900">Chapéus & Cabelos</option>
+                <option value="shirt" className="dark:bg-zinc-900">Camisas</option>
+                <option value="pants" className="dark:bg-zinc-900">Calças</option>
+                <option value="accessory" className="dark:bg-zinc-900">Acessórios</option>
+                <option value="gear" className="dark:bg-zinc-900">Equipamentos & 3D</option>
+                <option value="other" className="dark:bg-zinc-900">Outros</option>
               </select>
-              <ChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
             {/* Botão de Ação Azul */}
             <button
               onClick={() => fetchDbProducts()}
-              className="w-9 h-9 rounded-lg bg-[#0070f3] hover:bg-[#0060df] text-white flex items-center justify-center shrink-0 transition-colors shadow-md shadow-blue-600/20 cursor-pointer"
+              className="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-[#0070f3] dark:hover:bg-[#0060df] text-white flex items-center justify-center shrink-0 transition-all shadow-md shadow-indigo-600/20 dark:shadow-blue-600/20 cursor-pointer"
               title="Filtrar produtos"
             >
               <Search className="w-4 h-4" />
@@ -773,30 +650,14 @@ export default function ProdutosViewPage() {
         <div className="flex items-center gap-2 pt-1 pb-4">
           <div className="relative">
             <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value as AssetType | 'all')}
-              className="h-8 pl-3 pr-7 rounded-lg bg-[#141620] border border-zinc-800/90 text-[11px] font-medium text-zinc-300 appearance-none cursor-pointer focus:outline-none hover:border-zinc-700"
-            >
-              <option value="all">Todas</option>
-              <option value="hat">Chapéus</option>
-              <option value="shirt">Camisas</option>
-              <option value="pants">Calças</option>
-              <option value="accessory">Acessórios</option>
-              <option value="gear">Equipamentos</option>
-            </select>
-            <ChevronDown className="w-3 h-3 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-
-          <div className="relative">
-            <select
               value={creatorFilter}
               onChange={(e) => setCreatorFilter(e.target.value as 'all' | 'mine')}
-              className="h-8 pl-3 pr-7 rounded-lg bg-[#141620] border border-zinc-800/90 text-[11px] font-medium text-zinc-300 appearance-none cursor-pointer focus:outline-none hover:border-zinc-700"
+              className="h-8 pl-3 pr-7 rounded-lg bg-white dark:bg-[#141620] border border-slate-300 dark:border-zinc-800/90 text-[11px] font-semibold text-slate-700 dark:text-zinc-300 appearance-none cursor-pointer focus:outline-none hover:border-slate-400 dark:hover:border-zinc-700 transition-colors shadow-2xs"
             >
-              <option value="all">Todos os criadores</option>
-              {isCreatorOrAdmin && <option value="mine">Meus Produtos</option>}
+              <option value="all" className="dark:bg-zinc-900">Todos os criadores</option>
+              {isCreatorOrAdmin && <option value="mine" className="dark:bg-zinc-900">Meus Produtos</option>}
             </select>
-            <ChevronDown className="w-3 h-3 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="w-3 h-3 text-slate-400 dark:text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
           {/* Limpar filtros */}
@@ -807,7 +668,7 @@ export default function ProdutosViewPage() {
                 setCreatorFilter('all');
                 setSearchQuery('');
               }}
-              className="h-8 px-2.5 rounded-lg text-[11px] font-medium text-zinc-400 hover:text-white hover:bg-zinc-800/60 transition-colors ml-auto flex items-center gap-1 cursor-pointer"
+              className="h-8 px-2.5 rounded-lg text-[11px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-zinc-800/60 transition-colors ml-auto flex items-center gap-1 cursor-pointer"
             >
               <X className="w-3 h-3" />
               <span>Limpar filtros</span>
@@ -817,19 +678,19 @@ export default function ProdutosViewPage() {
       </section>
 
       {/* =========================================================================
-       * 5. GRADE DE PRODUTOS (7 Colunas no desktop, cards idênticos aos da imagem)
+       * 5. GRADE DE PRODUTOS (7 Colunas no desktop, cards que respondem ao tema)
        * ========================================================================= */}
       <main className="w-full max-w-[1580px] mx-auto px-4 sm:px-8 pb-16 flex-1">
         {isLoading && dbProducts.length === 0 ? (
-          <div className="min-h-[300px] flex flex-col items-center justify-center gap-3 text-zinc-500">
-            <Loader2 className="w-8 h-8 animate-spin text-[#0070f3]" />
-            <span className="text-xs">Carregando catálogo do Mercado...</span>
+          <div className="min-h-[300px] flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-zinc-500">
+            <Loader2 className="w-8 h-8 animate-spin text-indigo-600 dark:text-[#0070f3]" />
+            <span className="text-xs font-semibold">Carregando catálogo do Mercado...</span>
           </div>
         ) : filteredProducts.length === 0 ? (
           <div className="min-h-[300px] flex flex-col items-center justify-center text-center p-8 space-y-3">
-            <Layers className="w-10 h-10 text-zinc-600" />
-            <h3 className="text-base font-bold text-white">Nenhum item encontrado</h3>
-            <p className="text-xs text-zinc-500">Tente buscar por outro termo ou limpe os filtros ativos.</p>
+            <Layers className="w-10 h-10 text-slate-400 dark:text-zinc-600 mx-auto" />
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Nenhum item encontrado</h3>
+            <p className="text-xs text-slate-500 dark:text-zinc-500">Tente buscar por outro termo ou limpe os filtros ativos.</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-3 sm:gap-4">
@@ -842,7 +703,6 @@ export default function ProdutosViewPage() {
                 onAddToCart={handleAddToCart}
                 isFavorite={favoriteIds.includes(product.item_id)}
                 onToggleFavorite={handleToggleFavorite}
-                variant="dark"
                 instantDelivery={true}
               />
             ))}
@@ -919,6 +779,24 @@ export default function ProdutosViewPage() {
                   <span>Meus Pedidos</span>
                 </Link>
 
+                <Link
+                  href="/faq"
+                  onClick={() => setIsSidebarOpen(false)}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-zinc-300 hover:bg-zinc-800/60 hover:text-white transition-colors"
+                >
+                  <HelpCircle className="w-4 h-4 text-blue-400" />
+                  <span>Central de Ajuda & FAQ</span>
+                </Link>
+                <button
+                  onClick={() => {
+                    setIsSidebarOpen(false);
+                    openJivoChat();
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-emerald-400 hover:bg-emerald-500/10 transition-colors text-left font-semibold cursor-pointer"
+                >
+                  <MessageSquare className="w-4 h-4 text-emerald-400" />
+                  <span>Suporte via Chat (Jivo)</span>
+                </button>
                 {isCreatorOrAdmin && (
                   <div className="pt-4">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 px-3">
@@ -959,13 +837,31 @@ export default function ProdutosViewPage() {
               {isAuthenticated && user ? (
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-full bg-[#fbd5b5] text-zinc-900 font-bold text-xs flex items-center justify-center">
-                      {user.username[0]?.toUpperCase()}
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="text-xs font-bold text-white">{user.username}</span>
+                    <Link
+                      href={isCreatorOrAdmin ? '/admin/perfil' : '/client/perfil'}
+                      onClick={() => setIsSidebarOpen(false)}
+                      className="w-8 h-8 rounded-full bg-[#fbd5b5] text-zinc-900 font-bold text-xs flex items-center justify-center overflow-hidden border border-zinc-700 shrink-0 hover:ring-2 hover:ring-blue-500 transition-all"
+                      title="Meu Perfil"
+                    >
+                      {user.avatar_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={resolveFileUrl(user.avatar_url)}
+                          alt={user.username}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span>{user.username[0]?.toUpperCase()}</span>
+                      )}
+                    </Link>
+                    <Link
+                      href={isCreatorOrAdmin ? '/admin/perfil' : '/client/perfil'}
+                      onClick={() => setIsSidebarOpen(false)}
+                      className="flex flex-col min-w-0 hover:opacity-80 transition-opacity"
+                    >
+                      <span className="text-xs font-bold text-white truncate">{user.username}</span>
                       <span className="text-[10px] text-zinc-500 capitalize">{user.role}</span>
-                    </div>
+                    </Link>
                   </div>
                   <button
                     onClick={logout}
@@ -1004,7 +900,7 @@ export default function ProdutosViewPage() {
       )}
 
       {/* =========================================================================
-       * MODAL / SELETOR DE MOEDA (USD, BRL, ROBUX)
+       * MODAL / SELETOR DE MOEDA (USD, BRL)
        * ========================================================================= */}
       {isCurrencyModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

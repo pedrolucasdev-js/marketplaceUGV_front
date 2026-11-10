@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   Tags,
   Plus,
@@ -18,24 +17,21 @@ import {
   Sparkles,
   Wrench,
   HelpCircle,
-  ArrowLeft,
   ChevronRight,
-  Package,
   Check,
   Tag,
   Loader2,
   AlertCircle,
   Boxes,
 } from 'lucide-react';
-import { useAuth } from '@/context/auth-context';
 import {
   Category,
-  AssetType,
   getCategories,
   createCategory,
   updateCategory,
   deleteCategory,
 } from '@/lib/api';
+import { useConfirmDelete } from '@/components/ui/confirm-delete-modal';
 
 const ASSET_TYPE_ICONS: Record<
   string,
@@ -50,9 +46,6 @@ const ASSET_TYPE_ICONS: Record<
 };
 
 export default function AdminCategoriasPage() {
-  const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
-
   const [categories, setCategories] = useState<Category[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -84,8 +77,26 @@ export default function AdminCategoriasPage() {
   }, []);
 
   useEffect(() => {
-    loadCategories();
-  }, [loadCategories]);
+    let isMounted = true;
+    getCategories()
+      .then((res) => {
+        if (isMounted) {
+          setCategories(res.data || []);
+          setIsLoading(false);
+        }
+      })
+      .catch((err: unknown) => {
+        if (isMounted) {
+          const error = err as { message?: string };
+          setErrorMessage(error.message || 'Erro ao carregar categorias do banco de dados.');
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Filtragem
   const filteredCategories = useMemo(() => {
@@ -124,18 +135,28 @@ export default function AdminCategoriasPage() {
     }
   };
 
-  // Excluir categoria no banco
-  const handleDelete = async (cat: Category) => {
-    if (confirm(`Tem certeza que deseja excluir a categoria "${cat.name}" do banco de dados?`)) {
-      try {
+  // Hook universal de confirmação de exclusão
+  const { confirmDelete, ConfirmDeleteDialog } = useConfirmDelete();
+
+  // Excluir categoria no banco com confirmação universal
+  const handleDelete = (cat: Category) => {
+    confirmDelete({
+      title: 'Excluir Categoria',
+      itemName: cat.name,
+      itemType: 'Categoria',
+      itemDetails: (
+        <span className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-slate-700 dark:text-zinc-300 font-bold">
+          ID: #{cat.category_id} ({cat.slug})
+        </span>
+      ),
+      description: `Tem certeza que deseja excluir a categoria "${cat.name}" do banco de dados? Os produtos associados a esta categoria ficarão sem categoria vinculada.`,
+      confirmText: 'Sim, Excluir Categoria',
+      onConfirm: async () => {
         await deleteCategory(cat.category_id);
         setCategories((prev) => prev.filter((c) => c.category_id !== cat.category_id));
         showToast(`Categoria "${cat.name}" removida com sucesso.`);
-      } catch (err: unknown) {
-        const error = err as { message?: string };
-        alert(`Erro ao excluir categoria: ${error.message || 'Erro desconhecido'}`);
-      }
-    }
+      },
+    });
   };
 
   return (
@@ -203,11 +224,11 @@ export default function AdminCategoriasPage() {
         {/* Banner Informativo */}
         <div className="rounded-3xl p-6 sm:p-8 border border-indigo-100 bg-gradient-to-r from-indigo-50/70 via-white to-purple-50/40 shadow-xs relative overflow-hidden">
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-            Categorias do Catálogo UGC & Roblox
+            Categorias do Catálogo de Itens & Modelos 3D
           </h1>
           <p className="mt-2 text-slate-600 text-xs sm:text-sm max-w-3xl leading-relaxed">
             As categorias criadas aqui são salvas na tabela <code className="text-indigo-600 font-mono bg-indigo-50 px-1 py-0.5 rounded">categories</code> do banco
-            e aparecem no formulário de produtos para os criadores anexarem seus modelos 3D (.rbxm, .obj).
+            e aparecem no formulário de produtos para os criadores organizarem seus modelos 3D (.glb, .obj, .fbx).
           </p>
         </div>
 
@@ -360,11 +381,10 @@ export default function AdminCategoriasPage() {
                         <td className="py-3.5 px-4">
                           <button
                             onClick={() => toggleStatus(cat)}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${
-                              isActive
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors cursor-pointer ${isActive
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                                 : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
-                            }`}
+                              }`}
                             title="Clique para alternar status"
                           >
                             {isActive ? (
@@ -442,6 +462,9 @@ export default function AdminCategoriasPage() {
           }}
         />
       )}
+
+      {/* Modal Universal de Confirmação de Exclusão */}
+      <ConfirmDeleteDialog />
     </div>
   );
 }

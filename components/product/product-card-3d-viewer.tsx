@@ -63,7 +63,7 @@ export function ProductCard3DViewer({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    // 2. Camera - Ângulo Isométrico estilo Roblox (perfeitamente nivelado e centralizado)
+    // 2. Camera - Ângulo Isométrico 3D (perfeitamente nivelado e centralizado)
     const width = container.clientWidth || 250;
     const height = container.clientHeight || 250;
     const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
@@ -101,7 +101,7 @@ export function ProductCard3DViewer({
     controls.minDistance = 1;
     controlsRef.current = controls;
 
-    // 5. Iluminação de Estúdio Roblox
+    // 5. Iluminação de Estúdio 3D
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.3);
     scene.add(ambientLight);
 
@@ -306,7 +306,7 @@ export function ProductCard3DViewer({
       {!isLoading && !errorMsg && (
         <div className="absolute bottom-2 left-2 z-10 pointer-events-none flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-300 backdrop-blur-xs border border-white/10">
           <span className="w-1.5 h-1.5 rounded-full bg-[#00a2ff]" />
-          <span>3D Roblox</span>
+          <span>3D Interativo</span>
         </div>
       )}
     </div>

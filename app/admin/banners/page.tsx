@@ -26,10 +26,19 @@ export default function AdminBannersPage() {
                 <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
                     <ImageIcon className="w-8 h-8" />
                 </div>
-                <h2 className="text-lg font-bold text-slate-900">Gerenciador de Banners</h2>
+                <h2 className="text-lg font-bold text-slate-900">Editor Avançado da Hero Page</h2>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
-                    Os banners principais agora são exibidos diretamente no novo Hero Showcase do Marketplace.
+                    A edição de banners e destaques da vitrine principal agora é feita de forma completa no novo Editor da Hero Page com suporte a banner de fundo, imagens 3D e textos.
                 </p>
+                <div className="pt-2">
+                    <Link
+                        href="/admin/hero"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/25"
+                    >
+                        <Sparkles className="w-4 h-4" />
+                        <span>Abrir Editor da Hero Page</span>
+                    </Link>
+                </div>
             </div>
         </div>
     );

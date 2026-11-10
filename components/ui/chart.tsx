@@ -91,16 +91,32 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
 
 export const ChartTooltip = RechartsPrimitive.Tooltip;
 
+export interface ChartPayloadItem {
+  name?: string;
+  value?: number | string;
+  dataKey?: string | number;
+  color?: string;
+  fill?: string;
+  payload?: { fill?: string;[key: string]: unknown };
+  [key: string]: unknown;
+}
+
 export interface ChartTooltipContentProps extends React.ComponentProps<'div'> {
   active?: boolean;
-  payload?: any[];
+  payload?: ChartPayloadItem[];
   indicator?: 'line' | 'dot' | 'dashed';
   hideLabel?: boolean;
   hideIndicator?: boolean;
-  label?: any;
-  labelFormatter?: (label: any, payload: any[]) => React.ReactNode;
+  label?: React.ReactNode;
+  labelFormatter?: (label: React.ReactNode, payload: ChartPayloadItem[]) => React.ReactNode;
   labelClassName?: string;
-  formatter?: (value: any, name: any, item: any, index: number, payload: any) => React.ReactNode;
+  formatter?: (
+    value: unknown,
+    name: unknown,
+    item: unknown,
+    index: number,
+    payload: unknown
+  ) => React.ReactNode;
   color?: string;
   nameKey?: string;
   labelKey?: string;
@@ -177,11 +193,11 @@ export function ChartTooltipContent({
         {payload.map((item, index) => {
           const key = `${nameKey || item.name || item.dataKey || 'value'}`;
           const itemConfig = getPayloadConfigFromPayload(config, item, key);
-          const indicatorColor = color || item.payload.fill || item.color;
+          const indicatorColor = color || item.payload?.fill || item.color;
 
           return (
             <div
-              key={item.dataKey || index}
+              key={item.dataKey !== undefined ? String(item.dataKey) : index}
               className={cn(
                 'flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-slate-500',
                 indicator === 'dot' && 'items-center'
@@ -224,14 +240,14 @@ export function ChartTooltipContent({
                     <div className="grid gap-1.5">
                       {nestLabel ? tooltipLabel : null}
                       <span className="text-slate-600">
-                        {itemConfig?.label || item.name}
+                        {String(itemConfig?.label || item.name || '')}
                       </span>
                     </div>
                     {item.value !== undefined && (
                       <span className="font-mono font-bold text-slate-900">
                         {typeof item.value === 'number'
                           ? item.value.toLocaleString('pt-BR')
-                          : item.value}
+                          : String(item.value)}
                       </span>
                     )}
                   </div>
@@ -249,7 +265,7 @@ export const ChartLegend = RechartsPrimitive.Legend;
 
 export interface ChartLegendContentProps extends React.ComponentProps<'div'> {
   hideIcon?: boolean;
-  payload?: any[];
+  payload?: ChartPayloadItem[];
   verticalAlign?: 'top' | 'middle' | 'bottom';
   nameKey?: string;
 }
@@ -281,7 +297,7 @@ export function ChartLegendContent({
 
         return (
           <div
-            key={item.value}
+            key={item.value !== undefined ? String(item.value) : key}
             className={cn(
               'flex items-center gap-1.5 text-xs text-slate-600 [&>svg]:h-3 [&>svg]:w-3'
             )}
@@ -315,8 +331,8 @@ function getPayloadConfigFromPayload(
 
   const payloadPayload =
     'payload' in payload &&
-    typeof payload.payload === 'object' &&
-    payload.payload !== null
+      typeof payload.payload === 'object' &&
+      payload.payload !== null
       ? payload.payload
       : undefined;
 

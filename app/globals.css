@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
@@ -20,7 +22,7 @@
   --card-bg: #ffffff;
   --card-border: #e2e8f0;
 
-  /* Sidebar Tokens - Estilo Claro Elegante */
+  /* Sidebar Tokens - Estilo Claro */
   --sidebar: #ffffff;
   --sidebar-foreground: #0f172a;
   --sidebar-primary: #4f46e5;
@@ -29,6 +31,37 @@
   --sidebar-accent-foreground: #0f172a;
   --sidebar-border: #e2e8f0;
   --sidebar-ring: #4f46e5;
+}
+
+.dark {
+  --background: #08090d;
+  --foreground: #f8fafc;
+  --primary: #6366f1;
+  --primary-foreground: #ffffff;
+  --primary-hover: #4f46e5;
+  --secondary: #12141c;
+  --secondary-foreground: #e2e8f0;
+  --muted: #141620;
+  --muted-foreground: #94a3b8;
+  --accent: #8b5cf6;
+  --accent-foreground: #ffffff;
+  --destructive: #f43f5e;
+  --destructive-foreground: #ffffff;
+  --border: #1e2230;
+  --input: #12141c;
+  --ring: #6366f1;
+  --card-bg: #0e1017;
+  --card-border: #1e2230;
+
+  /* Sidebar Tokens - Estilo Escuro */
+  --sidebar: #0b0d13;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-primary: #6366f1;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #141620;
+  --sidebar-accent-foreground: #f8fafc;
+  --sidebar-border: #1e2230;
+  --sidebar-ring: #6366f1;
 }
 
 @theme inline {
@@ -65,22 +98,37 @@ body {
   background: var(--background);
   color: var(--foreground);
   min-height: 100vh;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
-/* Custom background pattern e efeitos de profundidade claros */
+/* Custom background pattern e efeitos de profundidade */
 .bg-mesh-pattern {
-  background-color: #f8fafc;
+  background-color: var(--background);
   background-image:
-    radial-gradient(at 10% 15%, rgba(79, 70, 229, 0.05) 0px, transparent 50%),
-    radial-gradient(at 90% 10%, rgba(124, 58, 237, 0.04) 0px, transparent 50%),
-    radial-gradient(at 50% 95%, rgba(14, 165, 233, 0.04) 0px, transparent 50%);
+    radial-gradient(at 10% 15%, rgba(79, 70, 229, 0.07) 0px, transparent 50%),
+    radial-gradient(at 90% 10%, rgba(124, 58, 237, 0.06) 0px, transparent 50%),
+    radial-gradient(at 50% 95%, rgba(14, 165, 233, 0.05) 0px, transparent 50%);
+}
+
+.dark .bg-mesh-pattern {
+  background-color: #08090d;
+  background-image:
+    radial-gradient(at 10% 15%, rgba(99, 102, 241, 0.12) 0px, transparent 50%),
+    radial-gradient(at 90% 10%, rgba(139, 92, 246, 0.1) 0px, transparent 50%),
+    radial-gradient(at 50% 95%, rgba(56, 189, 248, 0.08) 0px, transparent 50%);
 }
 
 .glass-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
   box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05),
     0 2px 6px -1px rgba(15, 23, 42, 0.03);
+}
+
+.dark .glass-card {
+  background: rgba(14, 16, 23, 0.95);
+  border: 1px solid rgba(30, 34, 48, 0.85);
+  box-shadow: 0 8px 32px -4px rgba(0, 0, 0, 0.5);
 }
 
 .glass-card-hover {
@@ -91,4 +139,9 @@ body {
   border-color: #cbd5e1;
   box-shadow: 0 10px 25px -3px rgba(15, 23, 42, 0.08),
     0 4px 10px -2px rgba(15, 23, 42, 0.04);
+}
+
+.dark .glass-card-hover:hover {
+  border-color: #3b4256;
+  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.7);
 }

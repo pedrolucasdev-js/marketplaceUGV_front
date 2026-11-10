@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Box, Download, ZoomIn, Eye, Image as ImageIcon, Sparkles } from 'lucide-react';
-import { Product, resolveFileUrl, getDownload3DUrl } from '@/lib/api';
-import { RobloxAvatarPlaceholder } from './product-icons';
+import { Box, Download, ZoomIn, Eye, Image as ImageIcon, Sparkles, FolderArchive } from 'lucide-react';
+import { Product, Product3DFile, resolveFileUrl, getDownload3DUrl } from '@/lib/api';
+import { ProductPlaceholder } from './product-icons';
 import { Product3DViewer } from './product-3d-viewer';
 
 interface ProductGalleryProps {
@@ -57,6 +57,22 @@ export function ProductGallery({ product }: ProductGalleryProps) {
   const has3D = Boolean(product.model_3d_url);
   const download3DUrl = has3D ? getDownload3DUrl(product.item_id) : null;
 
+  const files3D: Product3DFile[] = useMemo(() => {
+    if (!product.model_3d_files) return [];
+    if (Array.isArray(product.model_3d_files)) return product.model_3d_files;
+    if (typeof product.model_3d_files === 'string') {
+      try {
+        const parsed = JSON.parse(product.model_3d_files);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }, [product.model_3d_files]);
+
+  const isMultiFile = files3D.length > 1;
+
   return (
     <div className="flex flex-col gap-4">
       {/* Barra de alternância: Fotos / Ângulos vs 3D Interativo */}
@@ -66,11 +82,10 @@ export function ProductGallery({ product }: ProductGalleryProps) {
             <button
               type="button"
               onClick={() => setViewMode('photos')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'photos'
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${viewMode === 'photos'
                   ? 'bg-white dark:bg-zinc-800 text-[#00a2ff] shadow-xs'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
-              }`}
+                }`}
             >
               <ImageIcon className="w-3.5 h-3.5" />
               <span>Fotos e Ângulos ({images.length})</span>
@@ -79,29 +94,39 @@ export function ProductGallery({ product }: ProductGalleryProps) {
             <button
               type="button"
               onClick={() => setViewMode('3d')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                viewMode === '3d'
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${viewMode === '3d'
                   ? 'bg-[#00a2ff] text-white shadow-xs shadow-blue-500/25'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
-              }`}
+                }`}
             >
               <Box className="w-3.5 h-3.5" />
               <span>Visualizador 3D</span>
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             </button>
           </div>
-
+          {/* 
           {download3DUrl && (
             <a
               href={download3DUrl}
               download
-              className="text-[11px] font-semibold text-zinc-500 hover:text-[#00a2ff] flex items-center gap-1 px-2.5 py-1"
-              title="Baixar arquivo 3D para Roblox Studio"
+              className="text-[11px] font-semibold text-zinc-500 hover:text-[#00a2ff] flex items-center gap-1.5 px-2.5 py-1 transition-colors"
+              title={isMultiFile ? 'Baixar pacote completo compactado (.ZIP)' : 'Baixar arquivo 3D'}
             >
-              <Download className="w-3 h-3" />
-              <span className="hidden sm:inline">Download</span>
+              {isMultiFile ? (
+                <>
+                  <FolderArchive className="w-3.5 h-3.5 text-indigo-500" />
+                  <span className="hidden sm:inline font-bold text-indigo-600 dark:text-indigo-400">
+                    ZIP ({files3D.length} arqs)
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-3 h-3" />
+                  <span className="hidden sm:inline">Download</span>
+                </>
+              )}
             </a>
-          )}
+          )} */}
         </div>
       )}
 
@@ -116,17 +141,15 @@ export function ProductGallery({ product }: ProductGalleryProps) {
       ) : (
         <div className="relative w-full aspect-square bg-gradient-to-b from-[#f8f9fa] to-[#eef1f3] dark:from-zinc-900 dark:to-zinc-950 rounded-3xl border border-zinc-200 dark:border-zinc-800 overflow-hidden flex items-center justify-center p-6 shadow-sm group">
           {currentImage?.url ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={currentImage.url}
               alt={`${product.title} - ${currentImage.label}`}
-              className={`w-full h-full object-contain drop-shadow-md transition-transform duration-300 ${
-                isZoomed ? 'scale-125 cursor-zoom-out' : 'group-hover:scale-105 cursor-zoom-in'
-              }`}
+              className={`w-full h-full object-contain drop-shadow-md transition-transform duration-300 ${isZoomed ? 'scale-125 cursor-zoom-out' : 'group-hover:scale-105 cursor-zoom-in'
+                }`}
               onClick={() => setIsZoomed(!isZoomed)}
             />
           ) : (
-            <RobloxAvatarPlaceholder />
+            <ProductPlaceholder />
           )}
 
           {/* Badge do ângulo atual */}
@@ -175,11 +198,10 @@ export function ProductGallery({ product }: ProductGalleryProps) {
           <button
             type="button"
             onClick={() => setViewMode('3d')}
-            className={`relative flex-shrink-0 w-20 h-20 rounded-2xl p-2 border-2 transition-all flex flex-col items-center justify-center cursor-pointer ${
-              viewMode === '3d'
+            className={`relative flex-shrink-0 w-20 h-20 rounded-2xl p-2 border-2 transition-all flex flex-col items-center justify-center cursor-pointer ${viewMode === '3d'
                 ? 'border-[#00a2ff] bg-blue-500/10 shadow-md ring-2 ring-[#00a2ff]/20'
                 : 'border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 hover:border-zinc-300 opacity-80 hover:opacity-100'
-            }`}
+              }`}
           >
             <Box className="w-6 h-6 text-[#00a2ff] mb-1 animate-bounce" />
             <span className="px-1.5 py-0.5 rounded-md bg-[#00a2ff] text-white text-[9px] font-bold">
@@ -197,11 +219,10 @@ export function ProductGallery({ product }: ProductGalleryProps) {
               setActiveIndex(idx);
               setIsZoomed(false);
             }}
-            className={`relative flex-shrink-0 w-20 h-20 rounded-2xl p-2 bg-[#f8f9fa] dark:bg-zinc-900 border-2 transition-all flex flex-col items-center justify-center cursor-pointer ${
-              viewMode === 'photos' && activeIndex === idx
+            className={`relative flex-shrink-0 w-20 h-20 rounded-2xl p-2 bg-[#f8f9fa] dark:bg-zinc-900 border-2 transition-all flex flex-col items-center justify-center cursor-pointer ${viewMode === 'photos' && activeIndex === idx
                 ? 'border-[#00a2ff] shadow-md ring-2 ring-[#00a2ff]/20'
                 : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 opacity-80 hover:opacity-100'
-            }`}
+              }`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img

@@ -11,20 +11,13 @@ export interface ThumbnailGenerationOptions {
   cameraPosition?: { x: number; y: number; z: number };
 }
 
-/**
- * Verifica se a extensão/formato 3D é diretamente renderizável via Three.js no navegador
- */
 export function isFormatRenderable3D(format?: string | null): boolean {
   if (!format) return false;
   const clean = format.toLowerCase().replace('.', '').trim();
   return ['glb', 'gltf', 'obj', 'fbx'].includes(clean);
 }
 
-/**
- * Cria uma thumbnail gráfica elegante para arquivos 3D do Roblox Studio (.rbxm, .rbxmx)
- * que não possuem renderizador WebGL no navegador.
- */
-function generateRobloxAssetThumbnailCanvas(size: number, formatLabel: string): HTMLCanvasElement {
+function generateDigitalAssetThumbnailCanvas(size: number, formatLabel: string): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -45,7 +38,7 @@ function generateRobloxAssetThumbnailCanvas(size: number, formatLabel: string): 
   ctx.fillStyle = radial;
   ctx.fillRect(0, 0, size, size);
 
-  // Desenho de um cubo isométrico 3D (estilo Roblox)
+  // Desenho de um cubo isométrico 3D
   const cx = size / 2;
   const cy = size * 0.46;
   const r = size * 0.24;
@@ -89,19 +82,19 @@ function generateRobloxAssetThumbnailCanvas(size: number, formatLabel: string): 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffffff';
   ctx.font = `bold ${Math.round(size * 0.065)}px sans-serif`;
-  ctx.fillText('ROBLOX 3D ASSET', cx, size * 0.82);
+  ctx.fillText('DIGITAL 3D ASSET', cx, size * 0.82);
 
   ctx.fillStyle = '#38bdf8';
   ctx.font = `600 ${Math.round(size * 0.045)}px sans-serif`;
-  ctx.fillText(`.${formatLabel.toUpperCase() || 'RBXM'} • STUDIO`, cx, size * 0.89);
+  ctx.fillText(`.${formatLabel.toUpperCase() || '3D'} • ASSET`, cx, size * 0.89);
 
   return canvas;
 }
 
 /**
  * Renderiza um modelo 3D (.glb, .gltf, .obj, .fbx) em um canvas off-screen
- * no ângulo isométrico 3D clássico do marketplace do Roblox e exporta como PNG Blob.
- * Caso seja um formato exclusivo do Roblox Studio (.rbxm, .rbxmx), exporta thumbnail gráfica estúdio.
+ * no ângulo isométrico 3D clássico do marketplace e exporta como PNG Blob.
+ * Caso seja um formato alternativo, exporta thumbnail gráfica de estúdio.
  */
 export async function generate3DThumbnailBlob(
   modelUrl: string,
@@ -117,14 +110,14 @@ export async function generate3DThumbnailBlob(
     ''
   ).toLowerCase().replace('.', '').trim();
 
-  // Se for um formato que não roda nativo no navegador (como .rbxm), gera uma thumbnail de badge 3D estilizada
+  // Se for um formato que não roda nativo no navegador, gera uma thumbnail de badge 3D estilizada
   if (!isFormatRenderable3D(effectiveFormat)) {
     return new Promise((resolve, reject) => {
       try {
-        const canvas = generateRobloxAssetThumbnailCanvas(size, effectiveFormat);
+        const canvas = generateDigitalAssetThumbnailCanvas(size, effectiveFormat);
         canvas.toBlob((blob) => {
           if (blob) resolve(blob);
-          else reject(new Error('Falha ao gerar miniatura para asset Roblox'));
+          else reject(new Error('Falha ao gerar miniatura para ativo digital'));
         }, 'image/png');
       } catch (err) {
         reject(err);
@@ -166,13 +159,13 @@ export async function generate3DThumbnailBlob(
     // 2. Cena
     const scene = new THREE.Scene();
 
-    // 3. Câmera Isométrica estilo Roblox (ângulo 3/4 perfeitamente nivelado)
+    // 3. Câmera Isométrica de Estúdio (ângulo 3/4 perfeitamente nivelado)
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
     const camPos = cameraPosition || { x: 1.4, y: 0.45, z: 2.4 };
     camera.position.set(camPos.x, camPos.y, camPos.z);
     camera.lookAt(0, 0, 0);
 
-    // 4. Iluminação de Estúdio Roblox
+    // 4. Iluminação de Estúdio Profissional
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.4);
     scene.add(ambientLight);
 

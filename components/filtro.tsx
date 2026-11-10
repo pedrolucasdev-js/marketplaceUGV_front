@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { AssetType } from '@/lib/api';
 
-export interface RobloxFilterState {
+export interface MarketFilterState {
   category: AssetType | 'all';
   creatorFilter: 'all' | 'mine';
   priceRange: 'any' | 'free' | 'under_25' | '25_100' | 'above_100';
@@ -21,15 +21,17 @@ export interface RobloxFilterState {
   selectedTag: string | null;
 }
 
-interface FiltroRobloxProps {
-  filters: RobloxFilterState;
-  onChange: (filters: RobloxFilterState) => void;
+export type RobloxFilterState = MarketFilterState;
+
+interface FiltroProps {
+  filters: MarketFilterState;
+  onChange: (filters: MarketFilterState) => void;
   isCreator: boolean;
   totalItems: number;
 }
 
-// Lista de tags estilo carrossel do Mercado Roblox
-export const ROBLOX_TAGS = [
+// Lista de tags estilo carrossel do Mercado
+export const MARKET_TAGS = [
   { id: 'todos', label: 'Todos', category: 'all' },
   { id: 'hat', label: 'Chapéus', category: 'hat' as AssetType },
   { id: 'shirt', label: 'Camisas', category: 'shirt' as AssetType },
@@ -57,12 +59,14 @@ export const ROBLOX_TAGS = [
   { id: 'eyepatch', label: 'eyepatch' },
 ];
 
+export const ROBLOX_TAGS = MARKET_TAGS;
+
 export function Filtro({
   filters,
   onChange,
   isCreator,
   totalItems,
-}: FiltroRobloxProps) {
+}: FiltroProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const scrollLeft = () => {
@@ -77,7 +81,7 @@ export function Filtro({
     }
   };
 
-  const handleTagClick = (tag: (typeof ROBLOX_TAGS)[0]) => {
+  const handleTagClick = (tag: (typeof MARKET_TAGS)[0]) => {
     if (tag.category) {
       onChange({
         ...filters,
@@ -94,7 +98,7 @@ export function Filtro({
 
   return (
     <div className="w-full space-y-3 pt-2 pb-4">
-      {/* 1. Linha Superior de Dropdowns Roblox */}
+      {/* 1. Linha Superior de Dropdowns */}
       <div className="flex flex-wrap items-center gap-2 text-xs text-[#393b3d]">
         {/* Dropdown de Categorias */}
         <div className="relative">
@@ -144,7 +148,7 @@ export function Filtro({
             onChange={(e) =>
               onChange({
                 ...filters,
-                priceRange: e.target.value as RobloxFilterState['priceRange'],
+                priceRange: e.target.value as MarketFilterState['priceRange'],
               })
             }
             className="h-8 pl-3 pr-7 bg-[#f2f4f5] hover:bg-[#e3e5e7] border border-transparent rounded-lg font-medium text-xs text-[#191919] appearance-none cursor-pointer transition-colors focus:outline-none focus:ring-1 focus:ring-zinc-400"
@@ -165,7 +169,7 @@ export function Filtro({
             onChange={(e) =>
               onChange({
                 ...filters,
-                sortBy: e.target.value as RobloxFilterState['sortBy'],
+                sortBy: e.target.value as MarketFilterState['sortBy'],
               })
             }
             className="h-8 pl-3 pr-7 bg-[#f2f4f5] hover:bg-[#e3e5e7] border border-transparent rounded-lg font-medium text-xs text-[#191919] appearance-none cursor-pointer transition-colors focus:outline-none focus:ring-1 focus:ring-zinc-400"
@@ -239,7 +243,7 @@ export function Filtro({
           )}
       </div>
 
-      {/* 2. Carrossel Horizontal de Tags / Pílulas Estilo Roblox */}
+      {/* 2. Carrossel Horizontal de Tags / Pílulas do Mercado */}
       <div className="relative flex items-center group">
         <button
           onClick={scrollLeft}
@@ -254,7 +258,7 @@ export function Filtro({
           className="flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth py-1 px-0.5 w-full"
           style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
         >
-          {ROBLOX_TAGS.map((tag) => {
+          {MARKET_TAGS.map((tag) => {
             const isCategoryActive =
               tag.category && filters.category === tag.category;
             const isTagActive = filters.selectedTag === tag.id;

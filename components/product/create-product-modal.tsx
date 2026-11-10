@@ -14,6 +14,9 @@ import {
   AlertCircle,
   Camera,
   Sparkles,
+  FolderArchive,
+  FolderDown,
+  Layers,
 } from 'lucide-react';
 import {
   AssetType,
@@ -23,6 +26,8 @@ import {
   uploadImage,
   uploadImages,
   uploadModel3D,
+  uploadModels3D,
+  Product3DFile,
   resolveFileUrl,
 } from '@/lib/api';
 import { formatBRL, brlToUSD, formatUSD } from '@/lib/currency';
@@ -55,11 +60,12 @@ export function CreateProductModal({
   const [imageRightUrl, setImageRightUrl] = useState('');
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
 
-  // Modelo 3D
+  // Modelo 3D (Principal e Lista de Arquivos do Pacote)
   const [model3DUrl, setModel3DUrl] = useState('');
   const [model3DFilename, setModel3DFilename] = useState('');
   const [model3DFormat, setModel3DFormat] = useState('');
   const [model3DFilesize, setModel3DFilesize] = useState<number | null>(null);
+  const [model3DFiles, setModel3DFiles] = useState<Product3DFile[]>([]);
 
   // Estados de upload e submissão
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -73,7 +79,7 @@ export function CreateProductModal({
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const modelInputRef = useRef<HTMLInputElement>(null);
 
-  // Renderiza a thumbnail 3D estática estilo Roblox a partir do modelo enviado
+  // Renderiza a thumbnail 3D estática a partir do modelo enviado
   const handleGenerate3DThumbnail = async (urlToUse?: string, formatToUse?: string) => {
     const targetUrl = urlToUse || model3DUrl;
     const targetFormat = formatToUse || model3DFormat;
@@ -83,7 +89,7 @@ export function CreateProductModal({
       setIsGenerating3DThumb(true);
       setErrorMsg(null);
       const blob = await generate3DThumbnailBlob(targetUrl, targetFormat);
-      const file = new File([blob], `thumb_roblox_${Date.now()}.png`, { type: 'image/png' });
+      const file = new File([blob], `thumb_3d_${Date.now()}.png`, { type: 'image/png' });
       const res = await uploadImage(file);
       setThumbnailUrl(res.url);
       if (!imageFrontUrl) {
@@ -91,7 +97,7 @@ export function CreateProductModal({
       }
     } catch (err: unknown) {
       const error = err as { message?: string };
-      setErrorMsg(error.message || 'Falha ao gerar thumbnail 3D estilo Roblox.');
+      setErrorMsg(error.message || 'Falha ao gerar thumbnail 3D.');
     } finally {
       setIsGenerating3DThumb(false);
     }
@@ -148,28 +154,85 @@ export function CreateProductModal({
     setGalleryImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
   };
 
-  // Upload do Modelo 3D
+  // Upload de Foto de Ângulo Específico a partir de Arquivo
+  const handleAngleUpload = async (angle: 'front' | 'back' | 'left' | 'right', file: File) => {
+    try {
+      setIsUploadingImage(true);
+      setErrorMsg(null);
+      const res = await uploadImage(file);
+      if (angle === 'front') {
+        setImageFrontUrl(res.url);
+        if (!thumbnailUrl) setThumbnailUrl(res.url);
+      } else if (angle === 'back') {
+        setImageBackUrl(res.url);
+      } else if (angle === 'left') {
+        setImageLeftUrl(res.url);
+      } else if (angle === 'right') {
+        setImageRightUrl(res.url);
+      }
+    } catch (err: unknown) {
+      const error = err as { message?: string };
+      setErrorMsg(error.message || 'Falha ao enviar foto do ângulo.');
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
+  // Upload de Arquivos 3D (Suporta múltiplos formatos e pacotes)
   const handleUploadModel3D = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
     try {
       setIsUploadingModel(true);
       setErrorMsg(null);
-      const res = await uploadModel3D(file);
-      setModel3DUrl(res.url);
-      setModel3DFilename(res.filename);
-      setModel3DFormat(res.format);
-      setModel3DFilesize(res.filesize);
+      const results = await uploadModels3D(files);
+      if (results.length > 0) {
+        setModel3DFiles((prev) => [...prev, ...results]);
 
-      // Gera automaticamente a thumbnail 3D estilo Roblox
-      handleGenerate3DThumbnail(res.url, res.format);
+        // Se ainda não tem modelo principal selecionado, define o primeiro renderizável ou primeiro da lista
+        if (!model3DUrl) {
+          const primary = results.find((r) => isFormatRenderable3D(r.format)) || results[0];
+          setModel3DUrl(primary.url);
+          setModel3DFilename(primary.filename);
+          setModel3DFormat(primary.format);
+          setModel3DFilesize(primary.filesize);
+
+          handleGenerate3DThumbnail(primary.url, primary.format);
+        }
+      }
     } catch (err: unknown) {
       const error = err as { message?: string };
-      setErrorMsg(error.message || 'Falha ao enviar arquivo 3D.');
+      setErrorMsg(error.message || 'Falha ao enviar arquivo(s) 3D.');
     } finally {
       setIsUploadingModel(false);
       if (modelInputRef.current) modelInputRef.current.value = '';
+    }
+  };
+
+  const handleSetPrimaryModel = (file: Product3DFile) => {
+    setModel3DUrl(file.url);
+    setModel3DFilename(file.filename);
+    setModel3DFormat(file.format);
+    setModel3DFilesize(file.filesize);
+    handleGenerate3DThumbnail(file.url, file.format);
+  };
+
+  const handleRemoveModel3DFile = (indexToRemove: number) => {
+    const fileToRemove = model3DFiles[indexToRemove];
+    const updated = model3DFiles.filter((_, idx) => idx !== indexToRemove);
+    setModel3DFiles(updated);
+
+    if (fileToRemove && fileToRemove.url === model3DUrl) {
+      if (updated.length > 0) {
+        handleSetPrimaryModel(updated[0]);
+      } else {
+        setModel3DUrl('');
+        setModel3DFilename('');
+        setModel3DFormat('');
+        setModel3DFilesize(null);
+        setPreview3DOpen(false);
+      }
     }
   };
 
@@ -210,6 +273,7 @@ export function CreateProductModal({
         model_3d_filename: model3DFilename.trim() || null,
         model_3d_format: model3DFormat.trim() || null,
         model_3d_filesize: model3DFilesize || null,
+        model_3d_files: model3DFiles.length > 0 ? model3DFiles : null,
       };
 
       await createProduct(payload);
@@ -310,7 +374,7 @@ export function CreateProductModal({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
-                  Roblox Asset ID (opcional)
+                  Código / ID Externo (opcional)
                 </label>
                 <input
                   type="text"
@@ -390,20 +454,19 @@ export function CreateProductModal({
               </div>
             </div>
 
-            {/* Thumbnail / Capa */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center pt-1">
-              <div>
-                <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 block mb-1">
-                  Foto Principal / Capa (Thumbnail)
-                </label>
+            {/* Thumbnail / Capa Principal com Upload Direto */}
+            <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <label className="text-xs font-bold text-zinc-800 dark:text-zinc-200 block">
+                    Foto de Capa Principal (Thumbnail)
+                  </label>
+                  <span className="text-[10px] text-zinc-500">
+                    Selecione um arquivo de imagem (.png, .jpg, .webp).
+                  </span>
+                </div>
+
                 <div className="flex items-center gap-2">
-                  <input
-                    type="url"
-                    value={thumbnailUrl}
-                    onChange={(e) => setThumbnailUrl(e.target.value)}
-                    placeholder="URL ou envie ao lado..."
-                    className="flex-1 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-[#191919] dark:text-white placeholder:text-zinc-400 focus:outline-none"
-                  />
                   <input
                     ref={thumbInputRef}
                     type="file"
@@ -415,11 +478,26 @@ export function CreateProductModal({
                     type="button"
                     onClick={() => thumbInputRef.current?.click()}
                     disabled={isUploadingImage}
-                    className="p-2 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-300 transition-colors cursor-pointer"
-                    title="Upload da foto de capa"
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
-                    <Upload className="w-3.5 h-3.5" />
+                    {isUploadingImage ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{thumbnailUrl ? 'Trocar Capa' : 'Enviar Arquivo da Capa'}</span>
                   </button>
+
+                  {thumbnailUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setThumbnailUrl('')}
+                      className="p-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-500 transition-colors"
+                      title="Remover capa"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
 
                   {model3DUrl && ['glb', 'gltf', 'obj'].includes(model3DFormat.toLowerCase()) && (
                     <button
@@ -427,77 +505,103 @@ export function CreateProductModal({
                       onClick={() => handleGenerate3DThumbnail()}
                       disabled={isGenerating3DThumb}
                       className="px-2.5 py-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-[#00a2ff] text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
-                      title="Renderizar imagem 3D isométrica estilo Roblox a partir do modelo 3D enviado"
+                      title="Renderizar imagem 3D isométrica a partir do modelo 3D enviado"
                     >
                       {isGenerating3DThumb ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin text-[#00a2ff]" />
                       ) : (
                         <Camera className="w-3.5 h-3.5 text-[#00a2ff]" />
                       )}
-                      <span>{isGenerating3DThumb ? 'Renderizando...' : 'Gerar 3D Roblox'}</span>
+                      <span>{isGenerating3DThumb ? 'Renderizando...' : 'Gerar Miniatura 3D'}</span>
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Preview da Capa */}
               {thumbnailUrl && (
-                <div className="flex items-center gap-2.5 p-2 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
+                <div className="flex items-center gap-3 p-2 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={resolveFileUrl(thumbnailUrl)}
                     alt="Capa"
-                    className="w-10 h-10 object-contain rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+                    className="w-12 h-12 object-contain rounded-lg bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800"
                   />
                   <div className="text-[11px] truncate flex-1">
-                    <span className="font-bold text-emerald-600 dark:text-emerald-400 block">Capa Definida</span>
-                    <span className="text-zinc-400 truncate block text-[10px]">{thumbnailUrl}</span>
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400 block">
+                      Arquivo de Capa Carregado
+                    </span>
+                    <span className="text-zinc-500 truncate block text-[10px]">
+                      {thumbnailUrl}
+                    </span>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Ângulos Adicionais (Frente, Costas, Lados) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-              <div>
-                <label className="text-[10px] font-semibold text-zinc-500 block mb-0.5">Frente</label>
-                <input
-                  type="text"
-                  value={imageFrontUrl}
-                  onChange={(e) => setImageFrontUrl(e.target.value)}
-                  placeholder="URL frente..."
-                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-[#191919] dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-zinc-500 block mb-0.5">Costas</label>
-                <input
-                  type="text"
-                  value={imageBackUrl}
-                  onChange={(e) => setImageBackUrl(e.target.value)}
-                  placeholder="URL costas..."
-                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-[#191919] dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-zinc-500 block mb-0.5">Lado Esq.</label>
-                <input
-                  type="text"
-                  value={imageLeftUrl}
-                  onChange={(e) => setImageLeftUrl(e.target.value)}
-                  placeholder="URL esq..."
-                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-[#191919] dark:text-white"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-semibold text-zinc-500 block mb-0.5">Lado Dir.</label>
-                <input
-                  type="text"
-                  value={imageRightUrl}
-                  onChange={(e) => setImageRightUrl(e.target.value)}
-                  placeholder="URL dir..."
-                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-2 py-1 text-[11px] text-[#191919] dark:text-white"
-                />
+            {/* Fotos Multi-Ângulo (Frente, Costas, Lados) com Upload Direto */}
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block">
+                Fotos Multi-Ângulo (Upload de Arquivos)
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                {[
+                  { label: 'Frente', url: imageFrontUrl, angle: 'front' as const },
+                  { label: 'Costas', url: imageBackUrl, angle: 'back' as const },
+                  { label: 'Lado Esq.', url: imageLeftUrl, angle: 'left' as const },
+                  { label: 'Lado Dir.', url: imageRightUrl, angle: 'right' as const },
+                ].map((item) => (
+                  <div
+                    key={item.angle}
+                    className="p-2.5 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex flex-col items-center gap-2 text-center"
+                  >
+                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider">
+                      {item.label}
+                    </span>
+
+                    <div className="w-full h-16 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center overflow-hidden">
+                      {item.url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={resolveFileUrl(item.url)}
+                          alt={item.label}
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <ImageIcon className="w-5 h-5 text-zinc-300 dark:text-zinc-700" />
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1 w-full">
+                      <label className="flex-1 py-1 px-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold text-center cursor-pointer transition-colors truncate">
+                        <span>{item.url ? 'Trocar' : 'Upload'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) handleAngleUpload(item.angle, file);
+                          }}
+                        />
+                      </label>
+                      {item.url && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (item.angle === 'front') setImageFrontUrl('');
+                            if (item.angle === 'back') setImageBackUrl('');
+                            if (item.angle === 'left') setImageLeftUrl('');
+                            if (item.angle === 'right') setImageRightUrl('');
+                          }}
+                          className="p-1 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          title="Remover"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -537,15 +641,23 @@ export function CreateProductModal({
           {/* =========================================================================
            * SEÇÃO DE MODELO 3D (GLB, GLTF, OBJ, RBXM)
            * ========================================================================= */}
+          {/* =========================================================================
+           * SEÇÃO DE ARQUIVOS E MODELOS 3D (.RBXM, .GLTF, .OBJ, .FBX, .ZIP, ETC.)
+           * ========================================================================= */}
           <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h4 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
                   <Box className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Modelo 3D para Visualização e Download</span>
+                  <span>Arquivos 3D e Pacotes para Download</span>
+                  {model3DFiles.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-500 text-white">
+                      {model3DFiles.length} {model3DFiles.length === 1 ? 'arquivo' : 'arquivos'}
+                    </span>
+                  )}
                 </h4>
                 <p className="text-[10px] text-zinc-500">
-                  Visualização 3D no card/site: <strong>.GLB</strong>, <strong>.GLTF</strong>, <strong>.OBJ</strong> • Roblox Studio: <strong>.RBXM</strong>, <strong>.RBX</strong>
+                  Formatos suportados: <strong>.RBXM</strong>, <strong>.GLTF</strong>, <strong>.GLB</strong>, <strong>.OBJ</strong>, <strong>.FBX</strong>, <strong>.BLEND</strong>, <strong>.ZIP</strong>, texturas e materiais.
                 </p>
               </div>
 
@@ -553,7 +665,8 @@ export function CreateProductModal({
                 <input
                   ref={modelInputRef}
                   type="file"
-                  accept=".glb,.gltf,.obj,.fbx,.rbx,.rbxm,.rbxmx,.zip,.blend"
+                  multiple
+                  accept=".rbxm,.rbxmx,.rbx,.glb,.gltf,.obj,.fbx,.blend,.zip,.rar,.7z,.dae,.stl,.ply,.3ds,.mtl,.bin,.png,.jpg,.jpeg,.webp,.tga,.dds"
                   onChange={handleUploadModel3D}
                   className="hidden"
                 />
@@ -568,78 +681,123 @@ export function CreateProductModal({
                   ) : (
                     <Upload className="w-3.5 h-3.5" />
                   )}
-                  <span>Upload 3D</span>
+                  <span>{model3DFiles.length > 0 ? '+ Adicionar Arquivos 3D' : 'Upload Arquivos 3D'}</span>
                 </button>
               </div>
             </div>
 
-            {/* Informações do Arquivo 3D enviado */}
-            {model3DUrl ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xs uppercase">
-                      {model3DFormat || '3D'}
-                    </div>
-                    <div>
-                      <span className="font-bold text-xs block text-[#191919] dark:text-white">
-                        {model3DFilename || 'modelo_3d'}
-                      </span>
-                      <span className="text-[10px] text-zinc-400 block">
-                        {model3DFilesize ? `${(model3DFilesize / 1024).toFixed(1)} KB` : 'Arquivo pronto'} • Formato: {model3DFormat?.toUpperCase() || '3D'}
-                      </span>
-                    </div>
-                  </div>
+            {/* Aviso explicativo sobre compras e downloads */}
+            <div className="p-2.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40 text-[11px] text-indigo-700 dark:text-indigo-300 flex items-start gap-2">
+              <FolderArchive className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+              <span>
+                <strong>Regra de Download do Comprador:</strong> Se você anexar mais de um arquivo, o comprador poderá baixar todos os arquivos compactados em uma única pasta <strong>.ZIP</strong> ou baixar arquivos individuais após a compra.
+              </span>
+            </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleGenerate3DThumbnail()}
-                      disabled={isGenerating3DThumb}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      title="Capturar foto 3D isométrica e salvar como foto principal / capa do produto"
-                    >
-                      {isGenerating3DThumb ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-500" />
-                      ) : (
-                        <Camera className="w-3.5 h-3.5" />
-                      )}
-                      <span>{isGenerating3DThumb ? 'Renderizando...' : 'Definir como Capa'}</span>
-                    </button>
+            {/* Lista dos Arquivos 3D Anexados */}
+            {model3DFiles.length > 0 ? (
+              <div className="space-y-2 pt-1">
+                <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300 block">
+                  Arquivos Anexados ({model3DFiles.length}):
+                </span>
 
-                    {isFormatRenderable3D(model3DFormat) && (
-                      <button
-                        type="button"
-                        onClick={() => setPreview3DOpen(!preview3DOpen)}
-                        className="px-3 py-1.5 rounded-lg bg-[#00a2ff]/10 hover:bg-[#00a2ff]/20 text-[#00a2ff] text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
+                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                  {model3DFiles.map((f, idx) => {
+                    const isPrimary = f.url === model3DUrl;
+                    const canRender = isFormatRenderable3D(f.format);
+
+                    return (
+                      <div
+                        key={idx}
+                        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl border text-xs transition-colors ${
+                          isPrimary
+                            ? 'bg-indigo-50/60 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-700/60'
+                            : 'bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800'
+                        }`}
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>{preview3DOpen ? 'Fechar 3D' : 'Testar Visualização 3D'}</span>
-                      </button>
-                    )}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 font-black text-[10px] flex items-center justify-center shrink-0 uppercase">
+                            {f.format || '3D'}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-xs truncate block text-[#191919] dark:text-white" title={f.filename}>
+                                {f.filename}
+                              </span>
+                              {isPrimary && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-black uppercase bg-indigo-600 text-white shrink-0">
+                                  Principal (3D / Capa)
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[10px] text-zinc-400 block">
+                              {f.filesize ? `${(f.filesize / (1024 * 1024)).toFixed(2)} MB` : 'Pronto'} • Formato: {f.format?.toUpperCase() || '3D'}
+                            </span>
+                          </div>
+                        </div>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModel3DUrl('');
-                        setModel3DFilename('');
-                        setModel3DFormat('');
-                        setModel3DFilesize(null);
-                        setPreview3DOpen(false);
-                      }}
-                      className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                      title="Remover modelo 3D"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                        <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                          {!isPrimary && (
+                            <button
+                              type="button"
+                              onClick={() => handleSetPrimaryModel(f)}
+                              className="px-2 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 text-[10px] font-bold transition-colors cursor-pointer"
+                              title="Definir este arquivo como modelo principal para o visualizador 3D e capa"
+                            >
+                              Tornar Principal
+                            </button>
+                          )}
+
+                          {isPrimary && (
+                            <button
+                              type="button"
+                              onClick={() => handleGenerate3DThumbnail()}
+                              disabled={isGenerating3DThumb}
+                              className="px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              title="Capturar foto 3D isométrica e salvar como foto principal / capa do produto"
+                            >
+                              {isGenerating3DThumb ? (
+                                <Loader2 className="w-3 h-3 animate-spin text-emerald-500" />
+                              ) : (
+                                <Camera className="w-3 h-3" />
+                              )}
+                              <span>{isGenerating3DThumb ? 'Renderizando...' : 'Gerar Capa'}</span>
+                            </button>
+                          )}
+
+                          {canRender && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!isPrimary) handleSetPrimaryModel(f);
+                                setPreview3DOpen(!preview3DOpen);
+                              }}
+                              className="px-2 py-1 rounded-lg bg-[#00a2ff]/10 hover:bg-[#00a2ff]/20 text-[#00a2ff] text-[10px] font-bold transition-colors flex items-center gap-1 cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>{preview3DOpen && isPrimary ? 'Fechar 3D' : 'Visualizar'}</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveModel3DFile(idx)}
+                            className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                            title="Remover arquivo"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
 
-                {/* Pré-visualização 3D em tempo real dentro do Modal */}
-                {preview3DOpen && (
-                  <div className="p-2 rounded-2xl bg-black border border-zinc-800">
+                {/* Pré-visualização 3D em tempo real do modelo principal */}
+                {preview3DOpen && model3DUrl && (
+                  <div className="p-2 rounded-2xl bg-black border border-zinc-800 mt-2">
                     <span className="text-[11px] font-bold text-zinc-400 block mb-2 px-2">
-                      Prévia 3D Interativa:
+                      Prévia 3D Interativa: ({model3DFilename})
                     </span>
                     <Product3DViewer
                       modelUrl={model3DUrl}
@@ -656,11 +814,25 @@ export function CreateProductModal({
                   type="url"
                   value={model3DUrl}
                   onChange={(e) => {
-                    setModel3DUrl(e.target.value);
-                    const ext = e.target.value.split('.').pop() || '';
+                    const url = e.target.value.trim();
+                    setModel3DUrl(url);
+                    const ext = url.split('.').pop() || '';
                     setModel3DFormat(ext);
+                    if (url) {
+                      setModel3DFiles([
+                        {
+                          url,
+                          filename: url.split('/').pop() || 'modelo_3d',
+                          stored_filename: url.split('/').pop() || 'modelo_3d',
+                          format: ext,
+                          filesize: 0,
+                        },
+                      ]);
+                    } else {
+                      setModel3DFiles([]);
+                    }
                   }}
-                  placeholder="Ou cole a URL direta de um arquivo 3D..."
+                  placeholder="Ou cole a URL direta de um arquivo 3D (.glb, .gltf, .obj, .rbxm)..."
                   className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs text-[#191919] dark:text-white placeholder:text-zinc-400 focus:outline-none"
                 />
               </div>

@@ -1,33 +1,12 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  Search,
-  Save,
-  Edit3,
   RotateCcw,
-  Boxes,
-  Plus,
-  X,
   Check,
-  Image as ImageIcon,
-  Box,
   AlertCircle,
-  CheckCircle2,
   Loader2,
-  Sparkles,
-  ArrowLeft,
-  ExternalLink,
-  Layers,
-  Tag,
-  DollarSign,
-  FileCode2,
-  Trash2,
-  UploadCloud,
-  ChevronRight,
-  Eye,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
 import {
@@ -39,33 +18,27 @@ import {
   getProductById,
   createProduct,
   updateProduct,
+  deleteProduct,
   getCategories,
   uploadImage,
   uploadImages,
-  uploadModel3D,
-  resolveFileUrl,
+  uploadModels3D,
+  Product3DFile,
   CreateProductPayload,
   UpdateProductPayload,
 } from '@/lib/api';
-import { formatBRL, formatRobux, brlToRobux } from '@/lib/currency';
-import { Product3DViewer } from '@/components/product/product-3d-viewer';
+import { formatBRL } from '@/lib/currency';
 import { generate3DThumbnailBlob, isFormatRenderable3D } from '@/lib/thumbnail-generator';
-
-const ASSET_TYPE_OPTIONS: { value: AssetType; label: string }[] = [
-  { value: 'hat', label: 'Chapéu / Headwear' },
-  { value: 'shirt', label: 'Camisa / Roupa Superior' },
-  { value: 'pants', label: 'Calça / Roupa Inferior' },
-  { value: 'accessory', label: 'Acessório (Asas, Costas, Ombro)' },
-  { value: 'gear', label: 'Equipamento / Arma / Item Interativo' },
-  { value: 'other', label: 'Outro Modelo 3D' },
-];
-
-const STATUS_OPTIONS: { value: ProductStatus; label: string; color: string }[] = [
-  { value: 'published', label: 'Publicado (Visível na Loja)', color: 'text-emerald-700' },
-  { value: 'draft', label: 'Rascunho (Apenas Interno)', color: 'text-slate-600' },
-  { value: 'pending_review', label: 'Pendente de Revisão', color: 'text-amber-700' },
-  { value: 'archived', label: 'Arquivado', color: 'text-rose-700' },
-];
+import { useConfirmDelete } from '@/components/ui/confirm-delete-modal';
+import {
+  ProdutoSearchBar,
+  ProdutoDadosPrincipais,
+  ProdutoFotosCard,
+  ProdutoMiniaturaCard,
+  ProdutoArquivos3DCard,
+  ProdutoActionBar,
+  ProdutoListaModal,
+} from '@/components/admin/produtos';
 
 function CadastroProdutoContent() {
   const router = useRouter();
@@ -98,7 +71,7 @@ function CadastroProdutoContent() {
   const [assetType, setAssetType] = useState<AssetType>('hat');
   const [status, setStatus] = useState<ProductStatus>('published');
   const [robloxAssetId, setRobloxAssetId] = useState('');
-  const [tags, setTags] = useState('roblox, ugc, 3d');
+  const [tags, setTags] = useState('3d, digital, asset');
 
   // Fotos / Imagens
   const [thumbnailUrl, setThumbnailUrl] = useState('');
@@ -109,11 +82,12 @@ function CadastroProdutoContent() {
   const [uploadingAngle, setUploadingAngle] = useState<'thumb' | 'front' | 'back' | 'left' | 'right' | null>(null);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
 
-  // Modelo 3D Roblox
+  // Modelo 3D Digital
   const [model3DUrl, setModel3DUrl] = useState('');
   const [model3DFilename, setModel3DFilename] = useState('');
   const [model3DFormat, setModel3DFormat] = useState('');
   const [model3DFilesize, setModel3DFilesize] = useState<number | null>(null);
+  const [model3DFiles, setModel3DFiles] = useState<Product3DFile[]>([]);
   const [isUploading3D, setIsUploading3D] = useState(false);
   const [isGenerating3DThumb, setIsGenerating3DThumb] = useState(false);
   const [model3DUploadError, setModel3DUploadError] = useState<string | null>(null);
@@ -127,6 +101,9 @@ function CadastroProdutoContent() {
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Hook universal de confirmação de exclusão
+  const { confirmDelete, ConfirmDeleteDialog } = useConfirmDelete();
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -182,20 +159,44 @@ function CadastroProdutoContent() {
     const initialGallery = Array.isArray(prod.preview_images)
       ? prod.preview_images
       : typeof prod.preview_images === 'string'
-      ? (() => {
+        ? (() => {
           try {
             return JSON.parse(prod.preview_images);
           } catch {
             return [];
           }
         })()
-      : [];
+        : [];
     setGalleryImages(initialGallery);
 
     setModel3DUrl(prod.model_3d_url || '');
     setModel3DFilename(prod.model_3d_filename || '');
     setModel3DFormat(prod.model_3d_format || '');
     setModel3DFilesize(prod.model_3d_filesize || null);
+
+    let parsed3DFiles: Product3DFile[] = [];
+    if (prod.model_3d_files) {
+      if (Array.isArray(prod.model_3d_files)) {
+        parsed3DFiles = prod.model_3d_files;
+      } else if (typeof prod.model_3d_files === 'string') {
+        try {
+          parsed3DFiles = JSON.parse(prod.model_3d_files);
+        } catch {
+          parsed3DFiles = [];
+        }
+      }
+    } else if (prod.model_3d_url) {
+      parsed3DFiles = [
+        {
+          url: prod.model_3d_url,
+          filename: prod.model_3d_filename || 'modelo_3d',
+          format: prod.model_3d_format || '3d',
+          filesize: prod.model_3d_filesize || 0,
+          is_primary: true,
+        },
+      ];
+    }
+    setModel3DFiles(parsed3DFiles);
     setPreview3DOpen(false);
   }, []);
 
@@ -231,7 +232,7 @@ function CadastroProdutoContent() {
     setDescription('');
     setPrice('100');
     setRobloxAssetId('');
-    setTags('roblox, ugc, 3d');
+    setTags('3d, digital, asset');
     setStatus('published');
 
     if (categories.length > 0) {
@@ -252,6 +253,7 @@ function CadastroProdutoContent() {
     setModel3DFilename('');
     setModel3DFormat('');
     setModel3DFilesize(null);
+    setModel3DFiles([]);
     setPreview3DOpen(false);
 
     showToast('Formulário limpo. Pronto para cadastrar um novo produto!');
@@ -302,7 +304,6 @@ function CadastroProdutoContent() {
     try {
       const numericId = parseInt(cleanCode, 10);
       if (!isNaN(numericId) && numericId > 0) {
-        // Busca direta por ID
         try {
           const res = await getProductById(numericId);
           if (res && res.data) {
@@ -411,7 +412,7 @@ function CadastroProdutoContent() {
     }
   };
 
-  // Renderiza a thumbnail 3D estática estilo Roblox a partir do modelo enviado
+  // Renderiza a thumbnail 3D estática a partir do modelo enviado
   const handleGenerate3DThumbnail = async (urlToUse?: string, formatToUse?: string) => {
     const targetUrl = urlToUse || model3DUrl;
     const targetFormat = formatToUse || model3DFormat;
@@ -439,31 +440,91 @@ function CadastroProdutoContent() {
     }
   };
 
-  // Upload de Modelo 3D Roblox
-  const handleModel3DUpload = async (file: File) => {
+  // Upload de Modelos 3D
+  const handleModel3DUpload = async (files: File[]) => {
+    if (!files || files.length === 0) return;
     setIsUploading3D(true);
     setModel3DUploadError(null);
     try {
-      const res = await uploadModel3D(file);
-      setModel3DUrl(res.url);
-      setModel3DFilename(res.filename);
-      setModel3DFormat(res.format);
-      setModel3DFilesize(res.filesize);
-      showToast(`Modelo 3D "${res.filename}" carregado com sucesso!`);
+      const uploadedFiles = await uploadModels3D(files);
+      const newFiles: Product3DFile[] = uploadedFiles.map((f: Product3DFile, idx: number) => ({
+        url: f.url,
+        filename: f.filename,
+        stored_filename: f.stored_filename,
+        format: f.format,
+        filesize: f.filesize,
+        is_primary: model3DFiles.length === 0 && idx === 0,
+      }));
 
-      // Gera automaticamente a miniatura 3D estilo Roblox
-      handleGenerate3DThumbnail(res.url, res.format);
+      const updatedList = [...model3DFiles, ...newFiles];
+      if (!updatedList.some((f) => f.is_primary) && updatedList.length > 0) {
+        updatedList[0].is_primary = true;
+      }
+      setModel3DFiles(updatedList);
+
+      const primary = updatedList.find((f) => f.is_primary) || updatedList[0];
+      if (primary) {
+        setModel3DUrl(primary.url);
+        setModel3DFilename(primary.filename);
+        setModel3DFormat(primary.format);
+        setModel3DFilesize(primary.filesize);
+
+        if (isFormatRenderable3D(primary.format)) {
+          handleGenerate3DThumbnail(primary.url, primary.format);
+        }
+      }
+
+      showToast(`${uploadedFiles.length} arquivo(s) 3D adicionado(s) com sucesso!`);
     } catch (err: unknown) {
       const error = err as { message?: string };
-      setModel3DUploadError(error.message || 'Falha no upload do arquivo 3D.');
+      setModel3DUploadError(error.message || 'Falha no upload dos arquivos 3D.');
     } finally {
       setIsUploading3D(false);
     }
   };
 
+  const handleSetPrimary3D = (index: number) => {
+    const updated = model3DFiles.map((item, idx) => ({
+      ...item,
+      is_primary: idx === index,
+    }));
+    setModel3DFiles(updated);
+    const primary = updated[index];
+    if (primary) {
+      setModel3DUrl(primary.url);
+      setModel3DFilename(primary.filename);
+      setModel3DFormat(primary.format);
+      setModel3DFilesize(primary.filesize);
+      if (isFormatRenderable3D(primary.format)) {
+        handleGenerate3DThumbnail(primary.url, primary.format);
+      }
+      showToast(`"${primary.filename}" definido como arquivo 3D principal!`);
+    }
+  };
+
+  const handleRemove3DFile = (index: number) => {
+    const wasPrimary = model3DFiles[index]?.is_primary;
+    const updated = model3DFiles.filter((_, idx) => idx !== index);
+
+    if (wasPrimary && updated.length > 0) {
+      updated[0].is_primary = true;
+      setModel3DUrl(updated[0].url);
+      setModel3DFilename(updated[0].filename);
+      setModel3DFormat(updated[0].format);
+      setModel3DFilesize(updated[0].filesize);
+    } else if (updated.length === 0) {
+      setModel3DUrl('');
+      setModel3DFilename('');
+      setModel3DFormat('');
+      setModel3DFilesize(null);
+      setPreview3DOpen(false);
+    }
+    setModel3DFiles(updated);
+    showToast('Arquivo 3D removido do pacote.');
+  };
+
   /**
    * AÇÃO GRAVAR: Salva um NOVO produto no banco de dados
-   * (Apenas habilitado quando o produto NÃO existe/não foi pesquisado)
    */
   const handleGravar = async () => {
     setFormError(null);
@@ -502,6 +563,7 @@ function CadastroProdutoContent() {
         model_3d_filename: model3DFilename || null,
         model_3d_format: model3DFormat || null,
         model_3d_filesize: model3DFilesize || null,
+        model_3d_files: model3DFiles.length > 0 ? model3DFiles : null,
         tags: tags
           .split(',')
           .map((t) => t.trim())
@@ -511,7 +573,6 @@ function CadastroProdutoContent() {
       const res = await createProduct(payload);
       const created = res.data;
 
-      // Atualiza para o estado de produto já cadastrado
       loadProductIntoForm(created);
       showToast(`Sucesso! Novo produto cadastrado com código #${created.item_id}!`);
     } catch (err: unknown) {
@@ -524,7 +585,6 @@ function CadastroProdutoContent() {
 
   /**
    * AÇÃO ALTERAR: Atualiza os dados de um produto que JÁ EXISTE no banco
-   * (Apenas habilitado quando o produto foi pesquisado e existe)
    */
   const handleAlterar = async () => {
     setFormError(null);
@@ -567,6 +627,7 @@ function CadastroProdutoContent() {
         model_3d_filename: model3DFilename || null,
         model_3d_format: model3DFormat || null,
         model_3d_filesize: model3DFilesize || null,
+        model_3d_files: model3DFiles.length > 0 ? model3DFiles : null,
         tags: tags
           .split(',')
           .map((t) => t.trim())
@@ -586,6 +647,71 @@ function CadastroProdutoContent() {
     }
   };
 
+  /**
+   * Exclusão do produto atualmente selecionado no formulário
+   */
+  const handleDeleteCurrentProduct = () => {
+    if (!currentProductId) return;
+    confirmDelete({
+      title: 'Excluir Produto',
+      itemName: title || `Produto #${currentProductId}`,
+      itemType: 'Produto',
+      itemDetails: (
+        <div className="flex items-center gap-2 mt-1">
+          <span className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-slate-700 dark:text-zinc-300 font-bold">
+            Código: #{currentProductId}
+          </span>
+          <span className="text-xs text-slate-400">•</span>
+          <span className="text-xs text-emerald-600 font-bold">
+            {formatBRL(parseFloat(price) || 0)}
+          </span>
+        </div>
+      ),
+      description:
+        'Tem certeza que deseja excluir este produto do estoque e catálogo? Se não houver pedidos vinculados, a exclusão será permanente.',
+      confirmText: 'Sim, Excluir Produto',
+      onConfirm: async () => {
+        const res = await deleteProduct(currentProductId);
+        showToast(res.message || `Produto #${currentProductId} excluído com sucesso!`);
+        setPopupProducts((prev) => prev.filter((p) => p.item_id !== currentProductId));
+        handleResetForm();
+      },
+    });
+  };
+
+  /**
+   * Exclusão direta de um item a partir da listagem do pop-up
+   */
+  const handleDeleteFromPopup = (e: React.MouseEvent, prod: Product) => {
+    e.stopPropagation();
+    confirmDelete({
+      title: 'Excluir Produto',
+      itemName: prod.title,
+      itemType: 'Produto',
+      itemDetails: (
+        <div className="flex items-center gap-2 mt-1">
+          <span className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-slate-700 dark:text-zinc-300 font-bold">
+            Código: #{prod.item_id}
+          </span>
+          <span className="text-xs text-slate-400">•</span>
+          <span className="text-xs text-emerald-600 font-bold">
+            {formatBRL(prod.price)}
+          </span>
+        </div>
+      ),
+      description: `Tem certeza que deseja excluir o produto "${prod.title}"?`,
+      confirmText: 'Excluir Produto',
+      onConfirm: async () => {
+        const res = await deleteProduct(prod.item_id);
+        showToast(res.message || `Produto #${prod.item_id} excluído com sucesso!`);
+        setPopupProducts((prev) => prev.filter((item) => item.item_id !== prod.item_id));
+        if (currentProductId === prod.item_id) {
+          handleResetForm();
+        }
+      },
+    });
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col p-4 sm:p-8 space-y-6 font-sans antialiased">
       {/* Toast Flutuante */}
@@ -598,11 +724,9 @@ function CadastroProdutoContent() {
         </div>
       )}
 
-      {/* Cabeçalho da Página com Breadcrumb & Status */}
+      {/* Cabeçalho da Página com Breadcrumb & Ações */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-
         <div className="space-y-1">
-
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
             <span>Novo produto</span>
           </h1>
@@ -611,7 +735,6 @@ function CadastroProdutoContent() {
           </p>
         </div>
 
-        {/* Botão para Iniciar Novo / Limpar */}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -621,94 +744,22 @@ function CadastroProdutoContent() {
             <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
             <span>Limpar / Novo Produto</span>
           </button>
-
-
         </div>
       </div>
 
-      {/* =========================================================================
-       * SEÇÃO SUPERIOR: BARRA DE PESQUISA POR CÓDIGO + BOTÃO DO POP-UP
-       * ========================================================================= */}
-      <div className="p-5 sm:p-6 rounded-2xl border border-indigo-100 bg-white shadow-xs space-y-3">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
-          {/* Formulário de Busca por Código */}
-          <form
-            onSubmit={handleSearchByCode}
-            className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
-          >
-            <div className="relative flex-1">
-              <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                <Search className="w-4 h-4 text-indigo-600" />
-              </div>
-              <input
-                type="text"
-                value={searchCode}
-                onChange={(e) => setSearchCode(e.target.value)}
-                placeholder="Pesquisar por Código ou ID do Produto (ex: 1, 15, Sword...)"
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-xs sm:text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all font-mono"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSearching}
-              className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-60 shrink-0"
-            >
-              {isSearching ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Buscando...</span>
-                </>
-              ) : (
-                <>
-                  <Search className="w-4 h-4" />
-                  <span>Pesquisar Código</span>
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Botão de Pop-up: Selecionar da Lista de Produtos */}
-          <div className="shrink-0">
-            <button
-              type="button"
-              onClick={handleOpenPopupList}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-700 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
-              title="Abre um pop-up com a lista de todos os produtos para carregar"
-            >
-              <Boxes className="w-4 h-4 text-violet-600" />
-              <span>Ver Lista de Produtos Cadastrados (Pop-up)</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Mensagem de Erro na Busca por Código */}
-        {searchError && (
-          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2 animate-in fade-in duration-150">
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-            <span>{searchError}</span>
-          </div>
-        )}
-
-        {/* Informação do Produto Carregado */}
-        {isExistingProduct && currentProductId && (
-          <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>
-                Produto existente carregado: <strong>#{currentProductId} - {title}</strong>. O botão <strong>Gravar</strong> está desabilitado e o botão <strong>Alterar</strong> está liberado.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={handleResetForm}
-              className="text-xs text-blue-600 underline hover:text-blue-800 cursor-pointer shrink-0 font-medium"
-            >
-              Criar Novo Produto
-            </button>
-          </div>
-        )}
-      </div>
+      {/* Barra de Pesquisa por Código + Acesso ao Pop-up */}
+      <ProdutoSearchBar
+        searchCode={searchCode}
+        setSearchCode={setSearchCode}
+        isSearching={isSearching}
+        searchError={searchError}
+        isExistingProduct={isExistingProduct}
+        currentProductId={currentProductId}
+        currentProductTitle={title}
+        onSearch={handleSearchByCode}
+        onOpenPopupList={handleOpenPopupList}
+        onResetForm={handleResetForm}
+      />
 
       {/* Mensagem Geral de Erro do Formulário */}
       {formError && (
@@ -718,713 +769,99 @@ function CadastroProdutoContent() {
         </div>
       )}
 
-      {/* =========================================================================
-       * FORMULÁRIO PRINCIPAL DE DADOS DO PRODUTO
-       * ========================================================================= */}
+      {/* Formulário Principal: Dividido em Colunas e Componentes */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Coluna 1 & 2: Dados textuais, Preço e Categorização */}
+        {/* Coluna 1 & 2: Dados textuais, Preço, Categorização e Fotos */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Card: Informações Básicas */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 text-sm font-bold text-slate-900">
-              <Layers className="w-4 h-4 text-indigo-600" />
-              <span>Dados Principais do Produto</span>
-            </div>
-
-            {/* Título */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                Título do Produto *
-              </label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Ex: Valkyrie Helm Dark Edition"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"
-              />
-            </div>
-
-            {/* Descrição */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                Descrição Detalhada
-              </label>
-              <textarea
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Descreva detalhes, vértices, materiais, rigging e instruções para uso no Roblox..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all resize-y"
-              />
-            </div>
-
-            {/* Grid: Preço, Categoria e Tipo */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
-              {/* Preço em Reais (R$) com Conversão em Tempo Real */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                  Preço em Reais (R$) *
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-emerald-600 text-xs font-bold">
-                    R$
-                  </div>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    required
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    placeholder="100.00"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all font-mono"
-                  />
-                </div>
-                {/* Badge de Conversão de Moeda em Tempo Real */}
-                <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
-                  <span className="text-indigo-600 font-bold">
-                    ≈ {formatRobux(brlToRobux(price))}
-                  </span>
-                  <span className="text-slate-400">(Taxa: R$ 1,00 = 20 Robux)</span>
-                </div>
-              </div>
-
-              {/* Categoria */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                  Categoria
-                </label>
-                <select
-                  value={categoryId ?? ''}
-                  onChange={(e) => {
-                    const id = e.target.value ? Number(e.target.value) : null;
-                    setCategoryId(id);
-                    const found = categories.find((c) => c.category_id === id);
-                    if (found) setAssetType(found.asset_type as AssetType);
-                  }}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all cursor-pointer"
-                >
-                  <option value="">Selecione uma categoria</option>
-                  {categories.map((c) => (
-                    <option key={c.category_id} value={c.category_id}>
-                      {c.name} ({c.asset_type})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Tipo de Asset */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                  Tipo de Item
-                </label>
-                <select
-                  value={assetType}
-                  onChange={(e) => setAssetType(e.target.value as AssetType)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all cursor-pointer"
-                >
-                  {ASSET_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Status e Roblox Asset ID */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                  Status de Publicação
-                </label>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as ProductStatus)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all cursor-pointer"
-                >
-                  {STATUS_OPTIONS.map((st) => (
-                    <option key={st.value} value={st.value}>
-                      {st.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                  Roblox Asset ID <span className="text-slate-400 lowercase font-normal">(opcional)</span>
-                </label>
-                <input
-                  type="text"
-                  value={robloxAssetId}
-                  onChange={(e) => setRobloxAssetId(e.target.value.replace(/[^0-9]/g, ''))}
-                  placeholder="Ex: 1029384756"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all font-mono"
-                />
-              </div>
-            </div>
-
-            {/* Tags */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                Tags UGC <span className="text-slate-400 lowercase font-normal">(separadas por vírgula)</span>
-              </label>
-              <input
-                type="text"
-                value={tags}
-                onChange={(e) => setTags(e.target.value)}
-                placeholder="anime, sword, dark, wings, neon, hat"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"
-              />
-            </div>
-          </div>
-
-          {/* Card: Upload e Visualização das Fotos em Múltiplos Ângulos */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <ImageIcon className="w-4 h-4 text-violet-600" />
-                <span>Fotos Multi-Ângulo (Catálogo 3D)</span>
-              </div>
-              <span className="text-[11px] text-slate-400">Suporta PNG, JPG, WebP</span>
-            </div>
-
-            {imageUploadError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-                <span>{imageUploadError}</span>
-              </div>
-            )}
-
-            {/* Grid dos 4 Ângulos */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { label: 'Frente', url: imageFrontUrl, angle: 'front' as const },
-                { label: 'Costas', url: imageBackUrl, angle: 'back' as const },
-                { label: 'Lado Esq.', url: imageLeftUrl, angle: 'left' as const },
-                { label: 'Lado Dir.', url: imageRightUrl, angle: 'right' as const },
-              ].map((item) => (
-                <div
-                  key={item.angle}
-                  className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col items-center gap-2 text-center shadow-xs"
-                >
-                  <span className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
-                    {item.label}
-                  </span>
-                  <div className="w-full h-24 rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden relative group">
-                    {item.url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={resolveFileUrl(item.url)}
-                        alt={item.label}
-                        className="w-full h-full object-contain"
-                      />
-                    ) : (
-                      <ImageIcon className="w-6 h-6 text-slate-300" />
-                    )}
-
-                    {uploadingAngle === item.angle && (
-                      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center">
-                        <Loader2 className="w-5 h-5 text-white animate-spin" />
-                      </div>
-                    )}
-                  </div>
-
-                  <label className="w-full py-1.5 px-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-semibold text-center cursor-pointer transition-colors shadow-xs">
-                    <span>{item.url ? 'Trocar' : 'Upload'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleImageUpload(file, item.angle);
-                      }}
-                    />
-                  </label>
-                </div>
-              ))}
-            </div>
-
-            {/* Seção de Fotos Adicionais da Galeria */}
-            <div className="pt-3 border-t border-slate-100 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Fotos Adicionais da Galeria ({galleryImages.length})</span>
-                  </span>
-                  <p className="text-[10px] text-slate-500">
-                    O banco salva todas as fotos adicionais para o cliente navegar na galeria.
-                  </p>
-                </div>
-
-                <label className="py-1.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs">
-                  {isUploadingGallery ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5" />
-                  )}
-                  <span>+ Adicionar Fotos</span>
-                  <input
-                    type="file"
-                    multiple
-                    accept="image/*"
-                    disabled={isUploadingGallery}
-                    className="hidden"
-                    onChange={handleUploadGalleryImages}
-                  />
-                </label>
-              </div>
-
-              {galleryImages.length > 0 && (
-                <div className="flex items-center gap-2.5 overflow-x-auto pb-2 scrollbar-thin">
-                  {galleryImages.map((imgUrl, idx) => (
-                    <div
-                      key={idx}
-                      className="relative w-20 h-20 rounded-xl bg-slate-50 border border-slate-200 p-1 flex items-center justify-center shrink-0 group"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={resolveFileUrl(imgUrl)}
-                        alt={`Galeria ${idx + 1}`}
-                        className="w-full h-full object-contain rounded-lg"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveGalleryImage(idx)}
-                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center opacity-80 hover:opacity-100 transition-opacity cursor-pointer shadow-xs"
-                        title="Remover foto"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Coluna 3: Thumbnail Principal & Arquivo 3D Roblox */}
-        <div className="space-y-6">
-          {/* Card: Miniatura / Thumbnail Principal */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 text-sm font-bold text-slate-900">
-              <ImageIcon className="w-4 h-4 text-indigo-600" />
-              <span>Miniatura Principal</span>
-            </div>
-
-            <div className="w-full h-48 rounded-xl bg-slate-50 border border-slate-200 flex flex-col items-center justify-center overflow-hidden relative group">
-              {thumbnailUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={resolveFileUrl(thumbnailUrl)}
-                  alt="Thumbnail"
-                  className="w-full h-full object-contain p-2"
-                />
-              ) : (
-                <div className="flex flex-col items-center gap-2 text-slate-400 text-xs">
-                  <ImageIcon className="w-8 h-8 text-slate-300" />
-                  <span>Nenhuma foto principal</span>
-                </div>
-              )}
-
-              {uploadingAngle === 'thumb' && (
-                <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center">
-                  <Loader2 className="w-6 h-6 text-white animate-spin" />
-                </div>
-              )}
-            </div>
-
-            <div className="flex gap-2">
-              <label className="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold text-center cursor-pointer transition-colors shadow-xs">
-                <span>Upload Miniatura</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleImageUpload(file, 'thumb');
-                  }}
-                />
-              </label>
-
-              {thumbnailUrl && (
-                <button
-                  type="button"
-                  onClick={() => setThumbnailUrl('')}
-                  className="p-2 rounded-xl border border-slate-200 hover:bg-red-50 text-slate-400 hover:text-red-600 transition-colors shadow-xs"
-                  title="Remover"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-
-            {model3DUrl && (
-              <button
-                type="button"
-                onClick={() => handleGenerate3DThumbnail()}
-                disabled={isGenerating3DThumb}
-                className="w-full py-2 px-3 rounded-xl bg-violet-50 hover:bg-violet-100 border border-violet-200 text-violet-700 text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                {isGenerating3DThumb ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-600" />
-                    <span>Gerando Miniatura 3D...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5 text-violet-600" />
-                    <span>Gerar Miniatura do Modelo 3D</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-
-          {/* Card: Arquivo 3D Roblox (.rbxm, .obj, .fbx, .glb) */}
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <Box className="w-4 h-4 text-emerald-600" />
-                <span>Arquivo 3D (.glb, .gltf, .obj, .rbxm)</span>
-              </div>
-              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                Visualização 3D
-              </span>
-            </div>
-
-            {model3DUploadError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-                <span>{model3DUploadError}</span>
-              </div>
-            )}
-
-            {model3DUrl ? (
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 shadow-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Box className="w-4 h-4 text-emerald-600" />
-                    <span className="text-xs font-bold text-emerald-800 truncate max-w-[170px]">
-                      {model3DFilename || 'modelo_3d'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModel3DUrl('');
-                      setModel3DFilename('');
-                      setModel3DFormat('');
-                      setModel3DFilesize(null);
-                      setPreview3DOpen(false);
-                    }}
-                    className="p-1 text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
-                    title="Remover arquivo 3D"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>Formato: {model3DFormat?.toUpperCase() || '3D'}</span>
-                  {model3DFilesize && <span>{(model3DFilesize / 1024).toFixed(1)} KB</span>}
-                </div>
-
-                {/* Botão para Gerar Miniatura 3D */}
-                <button
-                  type="button"
-                  onClick={() => handleGenerate3DThumbnail()}
-                  disabled={isGenerating3DThumb}
-                  className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  {isGenerating3DThumb ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                      <span>Renderizando Foto 3D...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-200" />
-                      <span>Gerar / Atualizar Miniatura 3D</span>
-                    </>
-                  )}
-                </button>
-
-                {/* Botão para abrir visualização 3D */}
-                {isFormatRenderable3D(model3DFormat) && (
-                  <button
-                    type="button"
-                    onClick={() => setPreview3DOpen(!preview3DOpen)}
-                    className="w-full py-1.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    <span>{preview3DOpen ? 'Ocultar Visualizador 3D' : 'Testar Visualização 3D'}</span>
-                  </button>
-                )}
-
-                {/* Visualizador 3D Embutido */}
-                {preview3DOpen && (
-                  <div className="rounded-xl overflow-hidden border border-slate-300 shadow-inner">
-                    <Product3DViewer
-                      modelUrl={model3DUrl}
-                      filename={model3DFilename}
-                      format={model3DFormat}
-                      className="h-64 aspect-auto"
-                    />
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 text-center space-y-2">
-                <Box className="w-8 h-8 text-slate-400 mx-auto" />
-                <p className="text-xs text-slate-500">
-                  Envie <strong>.GLB</strong>, <strong>.GLTF</strong> ou <strong>.OBJ</strong> para visualização 3D no navegador ou <strong>.RBXM</strong> para Roblox Studio.
-                </p>
-              </div>
-            )}
-
-            <label className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-xs">
-              {isUploading3D ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
-                  <span>Enviando modelo 3D...</span>
-                </>
-              ) : (
-                <>
-                  <UploadCloud className="w-4 h-4 text-emerald-600" />
-                  <span>{model3DUrl ? 'Substituir Arquivo 3D' : 'Upload Arquivo 3D'}</span>
-                </>
-              )}
-              <input
-                type="file"
-                accept=".glb,.gltf,.obj,.fbx,.rbx,.rbxm,.rbxmx,.zip,.blend"
-                disabled={isUploading3D}
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleModel3DUpload(file);
-                }}
-              />
-            </label>
-          </div>
-        </div>
-      </div>
-
-      {/* =========================================================================
-       * BARRA INFERIOR DE AÇÕES: OS DOIS BOTÕES (GRAVAR E ALTERAR)
-       * ========================================================================= */}
-      <div className="p-5 rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-md shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4 sticky bottom-4 z-30">
-        <div className="flex items-center gap-3">
-          <div
-            className={`w-3.5 h-3.5 rounded-full ${isExistingProduct ? 'bg-blue-500 animate-pulse' : 'bg-emerald-500 animate-pulse'
-              }`}
+          <ProdutoDadosPrincipais
+            title={title}
+            setTitle={setTitle}
+            description={description}
+            setDescription={setDescription}
+            price={price}
+            setPrice={setPrice}
+            categoryId={categoryId}
+            setCategoryId={setCategoryId}
+            categories={categories}
+            assetType={assetType}
+            setAssetType={setAssetType}
+            status={status}
+            setStatus={setStatus}
+            robloxAssetId={robloxAssetId}
+            setRobloxAssetId={setRobloxAssetId}
+            tags={tags}
+            setTags={setTags}
           />
-          <div className="text-xs text-slate-600">
-            {isExistingProduct ? (
-              <span>
-                Modo: <strong className="text-blue-700">Alteração</strong> de Produto Existente (#{currentProductId}).
-              </span>
-            ) : (
-              <span>
-                Modo: <strong className="text-emerald-700">Gravação</strong> de Novo Produto.
-              </span>
-            )}
-          </div>
+
+          <ProdutoFotosCard
+            imageFrontUrl={imageFrontUrl}
+            imageBackUrl={imageBackUrl}
+            imageLeftUrl={imageLeftUrl}
+            imageRightUrl={imageRightUrl}
+            uploadingAngle={uploadingAngle}
+            imageUploadError={imageUploadError}
+            onImageUpload={handleImageUpload}
+            galleryImages={galleryImages}
+            isUploadingGallery={isUploadingGallery}
+            onUploadGalleryImages={handleUploadGalleryImages}
+            onRemoveGalleryImage={handleRemoveGalleryImage}
+          />
         </div>
 
-        {/* Botões: Gravar e Alterar */}
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          {/* Botão 1: GRAVAR (Habilitado quando for NOVO produto / Desabilitado se já pesquisado e existe) */}
-          <button
-            type="button"
-            onClick={handleGravar}
-            disabled={isExistingProduct || isSaving}
-            className={`flex-1 sm:flex-none px-6 py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-sm ${isExistingProduct || isSaving
-              ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400 border border-slate-200'
-              : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20 active:scale-98 cursor-pointer'
-              }`}
-            title={
-              isExistingProduct
-                ? 'Desabilitado: Este produto já existe no banco. Utilize o botão "Alterar".'
-                : 'Grava um novo produto no banco de dados'
-            }
-          >
-            {isSaving && !isExistingProduct ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Gravando...</span>
-              </>
-            ) : (
-              <>
-                <Save className="w-4 h-4" />
-                <span>Gravar</span>
-              </>
-            )}
-          </button>
+        {/* Coluna 3: Thumbnail Principal & Arquivo 3D */}
+        <div className="space-y-6">
+          <ProdutoMiniaturaCard
+            thumbnailUrl={thumbnailUrl}
+            setThumbnailUrl={setThumbnailUrl}
+            uploadingAngle={uploadingAngle}
+            onImageUpload={handleImageUpload}
+            model3DUrl={model3DUrl}
+            isGenerating3DThumb={isGenerating3DThumb}
+            onGenerate3DThumbnail={() => handleGenerate3DThumbnail()}
+          />
 
-          {/* Botão 2: ALTERAR (Habilitado quando produto já existe / Desabilitado se for NOVO produto) */}
-          <button
-            type="button"
-            onClick={handleAlterar}
-            disabled={!isExistingProduct || isSaving}
-            className={`flex-1 sm:flex-none px-6 py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-sm ${!isExistingProduct || isSaving
-              ? 'opacity-40 cursor-not-allowed bg-slate-100 text-slate-400 border border-slate-200'
-              : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-indigo-600/20 active:scale-98 cursor-pointer'
-              }`}
-            title={
-              !isExistingProduct
-                ? 'Desabilitado: É um novo produto. Utilize o botão "Gravar".'
-                : 'Salva as alterações no produto já cadastrado'
-            }
-          >
-            {isSaving && isExistingProduct ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Alterando...</span>
-              </>
-            ) : (
-              <>
-                <Edit3 className="w-4 h-4" />
-                <span>Alterar</span>
-              </>
-            )}
-          </button>
+          <ProdutoArquivos3DCard
+            model3DFiles={model3DFiles}
+            model3DUrl={model3DUrl}
+            model3DFilename={model3DFilename}
+            model3DFormat={model3DFormat}
+            model3DUploadError={model3DUploadError}
+            isUploading3D={isUploading3D}
+            isGenerating3DThumb={isGenerating3DThumb}
+            preview3DOpen={preview3DOpen}
+            setPreview3DOpen={setPreview3DOpen}
+            onModel3DUpload={handleModel3DUpload}
+            onSetPrimary3D={handleSetPrimary3D}
+            onRemove3DFile={handleRemove3DFile}
+            onGenerate3DThumbnail={handleGenerate3DThumbnail}
+          />
         </div>
       </div>
 
-      {/* =========================================================================
-       * POP-UP / MODAL: LISTA DE PRODUTOS CADASTRADOS PARA SELEÇÃO
-       * ========================================================================= */}
-      {isPopupListOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="max-w-3xl w-full max-h-[85vh] rounded-3xl border border-slate-200 bg-white flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 text-slate-900">
-            {/* Topo do Pop-up */}
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-violet-50 border border-violet-200 flex items-center justify-center text-violet-600">
-                  <Boxes className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Produtos Cadastrados no Banco</h3>
-                  <p className="text-xs text-slate-500">
-                    Selecione um produto da lista abaixo para carregar todos os dados no formulário.
-                  </p>
-                </div>
-              </div>
+      {/* Barra Inferior Fixa de Ações: Gravar, Alterar e Excluir */}
+      <ProdutoActionBar
+        isExistingProduct={isExistingProduct}
+        currentProductId={currentProductId}
+        isSaving={isSaving}
+        onGravar={handleGravar}
+        onAlterar={handleAlterar}
+        onDeleteCurrent={handleDeleteCurrentProduct}
+      />
 
-              <button
-                type="button"
-                onClick={() => setIsPopupListOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* Pop-up / Modal de Lista de Produtos Cadastrados */}
+      <ProdutoListaModal
+        isOpen={isPopupListOpen}
+        onClose={() => setIsPopupListOpen(false)}
+        isLoading={isLoadingPopupList}
+        filterText={popupFilterText}
+        setFilterText={setPopupFilterText}
+        filteredProducts={filteredPopupProducts}
+        onSelectProduct={handleSelectFromPopup}
+        onDeleteProduct={handleDeleteFromPopup}
+      />
 
-            {/* Campo de Busca Rápida dentro do Pop-up */}
-            <div className="p-4 border-b border-slate-100 bg-slate-50/50 shrink-0">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={popupFilterText}
-                  onChange={(e) => setPopupFilterText(e.target.value)}
-                  placeholder="Filtrar por código, título ou categoria..."
-                  className="w-full pl-9 pr-4 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-            </div>
-
-            {/* Conteúdo com a Lista de Produtos */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
-              {isLoadingPopupList ? (
-                <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
-                  <Loader2 className="w-7 h-7 animate-spin text-indigo-600" />
-                  <span className="text-xs font-semibold">Consultando banco de dados...</span>
-                </div>
-              ) : filteredPopupProducts.length === 0 ? (
-                <div className="py-12 text-center text-slate-400 text-xs">
-                  Nenhum produto cadastrado corresponde ao filtro digitado.
-                </div>
-              ) : (
-                filteredPopupProducts.map((p) => (
-                  <div
-                    key={p.item_id}
-                    onClick={() => handleSelectFromPopup(p)}
-                    className="p-3 rounded-xl bg-slate-50/70 hover:bg-slate-100/90 border border-slate-200 flex items-center justify-between gap-3 cursor-pointer transition-all group shadow-xs"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {/* Miniatura */}
-                      <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
-                        {p.thumbnail_url || p.image_front_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={resolveFileUrl(p.thumbnail_url || p.image_front_url)}
-                            alt={p.title}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <ImageIcon className="w-5 h-5 text-slate-400" />
-                        )}
-                      </div>
-
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-mono font-bold text-violet-700 bg-violet-50 px-1.5 py-0.5 rounded border border-violet-200">
-                            #{p.item_id}
-                          </span>
-                          <span className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 truncate transition-colors">
-                            {p.title}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                          <span>{p.category?.name || p.asset_type}</span>
-                          <span>•</span>
-                          <span className="text-emerald-600 font-bold">
-                            {formatBRL(p.price)}
-                          </span>
-                          <span className="text-slate-400 font-medium">
-                            (≈ {formatRobux(brlToRobux(p.price))})
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleSelectFromPopup(p);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 hover:text-white text-indigo-700 border border-indigo-200 text-xs font-semibold transition-all shrink-0 cursor-pointer shadow-xs"
-                    >
-                      Carregar
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            {/* Rodapé do Pop-up */}
-            <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500 shrink-0">
-              <span>{filteredPopupProducts.length} produto(s) listado(s)</span>
-              <button
-                type="button"
-                onClick={() => setIsPopupListOpen(false)}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer shadow-xs"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Modal Universal de Confirmação de Exclusão */}
+      <ConfirmDeleteDialog />
     </div>
   );
 }

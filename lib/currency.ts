@@ -5,12 +5,11 @@
  * Taxa de Câmbio de Referência:
  *   - 1 USD = R$ 5,50 BRL
  *   - 1 BRL ≈ $ 0,1818 USD
- *   - 1 BRL = 20 Robux (referência)
  */
 
 export const USD_TO_BRL_RATE = 5.5;
 export const BRL_TO_USD_RATE = 1 / 5.5;
-export const BRL_TO_ROBUX_RATE = 20;
+export const BRL_TO_ROBUX_RATE = 20; // Depreciado / Compatibilidade legado
 
 export type SupportedCurrency = 'BRL' | 'USD';
 

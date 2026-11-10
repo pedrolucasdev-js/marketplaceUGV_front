@@ -368,15 +368,15 @@ export function Product3DViewer({
         </div>
 
         <span className="px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-400 text-[11px] font-bold uppercase tracking-wider mb-2 border border-indigo-500/20">
-          Formato Roblox Studio ({effectiveFormat.toUpperCase() || 'RBXM'})
+          Formato do Arquivo ({effectiveFormat.toUpperCase() || 'ARQUIVO 3D'})
         </span>
 
         <h4 className="text-base font-bold text-white mb-1">
-          {filename || 'Modelo 3D Roblox'}
+          {filename || 'Modelo 3D Digital'}
         </h4>
 
         <p className="text-xs text-zinc-400 max-w-sm mb-6 leading-relaxed">
-          Este item está em formato binário exclusivo do Roblox Studio (.rbxm/.zip).
+          Este item está em formato compactado ou binário (.zip/.rar).
           Para visualização interativa 3D direto no navegador e no card, envie em formato <strong>.GLB</strong>, <strong>.GLTF</strong> ou <strong>.OBJ</strong>.
         </p>
 

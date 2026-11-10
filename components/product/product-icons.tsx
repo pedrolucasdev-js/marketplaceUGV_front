@@ -1,25 +1,7 @@
 import React from 'react';
 
-// Ícone oficial estilizado do Robux (Hexágono inclinado com miolo)
-export function RobuxIcon({ className = 'w-4 h-4' }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M18.89 4.11L19.89 5.84L15.78 20.89L3.11 17.89L2.11 16.16L6.22 1.11L18.89 4.11ZM13.89 9.89L10.11 9L9.22 12.11L13 13L13.89 9.89Z"
-      />
-    </svg>
-  );
-}
-
-// Selo de verificação azul oficial do Roblox
-export function RobloxVerifiedBadge({ className = 'w-3.5 h-3.5' }: { className?: string }) {
+// Selo de verificação de vendedor / produto verificado
+export function VerifiedBadge({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -31,29 +13,47 @@ export function RobloxVerifiedBadge({ className = 'w-3.5 h-3.5' }: { className?:
     </svg>
   );
 }
+export const RobloxVerifiedBadge = VerifiedBadge;
 
-// Silhueta 3D do boneco Roblox para itens sem imagem
-export function RobloxAvatarPlaceholder() {
+// Placeholder 3D moderno para itens e modelos digitais sem imagem
+export function ProductPlaceholder({ className = 'w-16 h-16' }: { className?: string }) {
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center opacity-70">
+    <div className={`w-full h-full flex flex-col items-center justify-center opacity-60 text-slate-400 dark:text-zinc-500`}>
       <svg
-        viewBox="0 0 100 120"
-        fill="#9da3a6"
-        className="w-24 h-28 object-contain drop-shadow-sm"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
       >
-        {/* Cabeça */}
-        <rect x="36" y="8" width="28" height="24" rx="4" />
-        {/* Tronco */}
-        <rect x="28" y="36" width="44" height="42" rx="3" />
-        {/* Braço Esquerdo */}
-        <rect x="10" y="36" width="14" height="40" rx="3" />
-        {/* Braço Direito */}
-        <rect x="76" y="36" width="14" height="40" rx="3" />
-        {/* Perna Esquerda */}
-        <rect x="29" y="82" width="20" height="34" rx="3" />
-        {/* Perna Direita */}
-        <rect x="51" y="82" width="20" height="34" rx="3" />
+        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+        <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+        <line x1="12" y1="22.08" x2="12" y2="12" />
       </svg>
     </div>
   );
 }
+export const RobloxAvatarPlaceholder = ProductPlaceholder;
+
+// Ícone de Moeda / Crédito da Plataforma
+export function PlatformCoinIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 6v12" />
+      <path d="M15 9.5a2.5 2.5 0 0 0-5 0c0 4 5 2 5 6a2.5 2.5 0 0 1-5 0" />
+    </svg>
+  );
+}
+export const RobuxIcon = PlatformCoinIcon;
+

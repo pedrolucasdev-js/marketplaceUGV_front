@@ -21,7 +21,10 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const registeredSuccess = searchParams.get('registered') === 'true';
-  const redirectParam = searchParams.get('redirect');
+  const requestedRedirect = searchParams.get('redirect');
+  const redirectParam = requestedRedirect?.startsWith('/') && !requestedRedirect.startsWith('//') &&
+    !/[\\\s]/.test(requestedRedirect) ? requestedRedirect : null;
+  const expired = searchParams.get('expired') === '1';
 
   const { login, user: loggedUser, isAuthenticated } = useAuth();
 
@@ -29,19 +32,21 @@ function LoginForm() {
   React.useEffect(() => {
     if (isAuthenticated && loggedUser) {
       if (loggedUser.role === 'admin' || loggedUser.role === 'creator') {
-        router.replace('/admin/dashboard');
+        router.replace(redirectParam || '/admin/dashboard');
       } else {
-        router.replace('/client/home');
+        router.replace(redirectParam || '/client/home');
       }
     }
-  }, [isAuthenticated, loggedUser, router]);
+  }, [isAuthenticated, loggedUser, redirectParam, router]);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(
+    expired ? 'Sua sessão expirou ou é inválida. Entre novamente para continuar.' : null
+  );
   const [successMessage, setSuccessMessage] = useState<string | null>(
     registeredSuccess ? 'Conta criada com sucesso! Faça login para continuar.' : null
   );
@@ -113,26 +118,19 @@ function LoginForm() {
 
   return (
     <main className="min-h-screen w-full relative flex flex-col items-center justify-between p-4 sm:p-6 bg-black overflow-x-hidden select-none font-sans">
-      {/* Background estilizado com mosaico de experiências Roblox em ângulo */}
+      {/* Background escuro estilizado com gradiente */}
       <div
-        className="absolute inset-0 bg-cover bg-center opacity-65 scale-105 pointer-events-none transition-transform duration-1000"
-        style={{
-          backgroundImage: "url('/roblox_login_backdrop.jpg')",
-        }}
+        className="absolute inset-0 bg-gradient-to-br from-slate-950 via-zinc-900 to-black pointer-events-none"
       />
 
-      {/* Vinheta escura profunda e gradiente radial para destacar o modal central */}
       <div className="absolute inset-0 bg-radial from-transparent via-black/55 to-black/90 pointer-events-none" />
       <div className="absolute inset-0 bg-black/45 backdrop-blur-[1px] pointer-events-none" />
 
-      {/* Espaçador superior invisível para balancear o layout */}
       <div className="w-full h-4 sm:h-8" />
 
-      {/* Card Central Oficial Estilo Roblox */}
       <div className="relative z-10 w-full max-w-[420px] bg-[#232527] border border-[#393b3d]/90 rounded-2xl p-7 sm:p-9 shadow-2xl shadow-black/90 my-auto">
-        {/* Título Oficial */}
         <h1 className="text-2xl sm:text-[26px] font-bold text-white text-center tracking-tight mb-6">
-          Entrar na Roblox
+          Marketplace UGC
         </h1>
 
         {/* Mensagens de Feedback */}
@@ -247,29 +245,6 @@ function LoginForm() {
         </div>
       </div>
 
-      {/* Selo Oficial de Classificação Indicativa (idêntico ao do print do usuário) */}
-      <div className="relative z-10 mt-6 mb-2 flex flex-col items-center text-center">
-        <div className="text-[10px] uppercase font-bold text-white/90 tracking-wider mb-1.5 drop-shadow-sm">
-          Classificação Indicativa: 16 Anos
-        </div>
-
-        <div className="bg-white rounded-md px-4 py-1.5 flex items-center gap-3 shadow-xl border border-white/30">
-          <div className="w-8 h-8 rounded bg-[#d91e18] text-white font-black text-base flex items-center justify-center shrink-0 shadow-inner">
-            16
-          </div>
-          <div className="text-left text-[11px] text-zinc-900 leading-tight">
-            <span className="font-bold block">Violência</span>
-          </div>
-        </div>
-
-        <div className="text-[10px] text-zinc-400 mt-1.5 drop-shadow-sm max-w-sm leading-tight">
-          Interação entre usuários • Compras no jogo (Inclui itens aleatórios)
-        </div>
-      </div>
-
-      {/* =========================================================================
-       * MODAL: Entrada Rápida (1-Click Teste para Desenvolvedor & Criador)
-       * ========================================================================= */}
       {showQuickLoginModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="bg-[#232527] border border-[#393b3d] rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl text-white">
@@ -416,8 +391,8 @@ function LoginForm() {
             </div>
 
             <p className="text-xs text-zinc-300 leading-relaxed">
-              Para recuperar seu acesso ao Marketplace Roblox, solicite ao administrador do sistema ou utilize
-              o seu e-mail cadastrado na plataforma.
+              Para recuperar seu acesso à Plataforma de Vendas, solicite ao administrador do sistema ou utilize
+              o seu e-mail cadastrado.
             </p>
 
             <div className="p-3 rounded-xl bg-[#2e3136] border border-zinc-700 text-[11px] text-zinc-300">

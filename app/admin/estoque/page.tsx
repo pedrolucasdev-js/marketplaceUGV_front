@@ -53,26 +53,9 @@ import {
   CreateProductPayload,
   UpdateProductPayload,
 } from '@/lib/api';
-import { formatBRL, formatRobux, brlToRobux } from '@/lib/currency';
+import { formatBRL } from '@/lib/currency';
 import { generate3DThumbnailBlob, isFormatRenderable3D } from '@/lib/thumbnail-generator';
-
-// Robux Icon
-export function RobuxIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className={className}
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M18.89 4.11L19.89 5.84L15.78 20.89L3.11 17.89L2.11 16.16L6.22 1.11L18.89 4.11ZM13.89 9.89L10.11 9L9.22 12.11L13 13L13.89 9.89Z"
-      />
-    </svg>
-  );
-}
+import { useConfirmDelete } from '@/components/ui/confirm-delete-modal';
 
 export const ASSET_TYPE_LABELS: Record<string, string> = {
   hat: 'Chapéu / Cabeça',
@@ -102,7 +85,7 @@ const STATUS_CONFIG: Record<
     icon: Clock,
   },
   pending_review: {
-    label: 'Em Revisão Roblox',
+    label: 'Em Revisão',
     bg: 'bg-amber-50',
     text: 'text-amber-700',
     border: 'border-amber-200',
@@ -193,22 +176,38 @@ export default function AdminEstoquePage() {
     }
   };
 
-  // Exclusão de produto
-  const handleDeleteProduct = async (product: Product) => {
-    if (!confirm(`Tem certeza que deseja excluir "${product.title}" do estoque?`)) {
-      return;
-    }
-    try {
-      await deleteProduct(product.item_id);
-      setProducts((prev) => prev.filter((p) => p.item_id !== product.item_id));
-      showToast(`Produto "${product.title}" removido do estoque.`);
-    } catch (err: unknown) {
-      const error = err as { message?: string };
-      alert(`Erro ao excluir: ${error.message || 'Erro desconhecido'}`);
-    }
+  // Hook universal de confirmação de exclusão
+  const { confirmDelete, ConfirmDeleteDialog } = useConfirmDelete();
+
+
+  const handleDeleteProduct = (product: Product) => {
+    
+    confirmDelete({
+      title: 'Excluir Produto do Estoque',
+      itemName: product.title,
+      itemType: 'Produto',
+      itemDetails: (
+        <div className="flex items-center gap-2 mt-1">
+          <span className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-slate-700 dark:text-zinc-300 font-bold">
+            Código: #{product.item_id}
+          </span>
+          <span className="text-xs text-slate-400">•</span>
+          <span className="text-xs text-emerald-600 font-bold">
+            {formatBRL(product.price)}
+          </span>
+        </div>
+      ),
+      description: `Tem certeza que deseja excluir "${product.title}" do estoque? Caso não possua pedidos vinculados, a exclusão será definitiva.`,
+      confirmText: 'Sim, Excluir Produto',
+      onConfirm: async () => {
+        const res = await deleteProduct(product.item_id);
+        setProducts((prev) => prev.filter((p) => p.item_id !== product.item_id));
+        showToast(res.message || `Produto "${product.title}" removido com sucesso.`);
+      },
+    });
+
   };
 
-  // Salvar ajuste rápido de preço
   const handleSaveQuickPrice = async () => {
     if (!quickPriceProduct) return;
     const priceNum = parseFloat(newQuickPrice);
@@ -223,14 +222,14 @@ export default function AdminEstoquePage() {
         prev.map((p) => (p.item_id === quickPriceProduct.item_id ? res.data : p))
       );
       setQuickPriceProduct(null);
-      showToast(`Preço de "${quickPriceProduct.title}" atualizado para ${formatBRL(priceNum)} (≈ ${formatRobux(brlToRobux(priceNum))})!`);
+      showToast(`Preço de "${quickPriceProduct.title}" atualizado para ${formatBRL(priceNum)}!`);
     } catch (err: unknown) {
       const error = err as { message?: string };
       alert(`Erro ao atualizar preço: ${error.message || 'Erro desconhecido'}`);
     }
   };
 
-  // Filtragem e busca
+
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
       const matchesSearch =
@@ -246,7 +245,7 @@ export default function AdminEstoquePage() {
     });
   }, [products, search, statusFilter, assetTypeFilter]);
 
-  // Métricas de estoque
+
   const metrics = useMemo(() => {
     const total = products.length;
     const published = products.filter((p) => p.status === 'published').length;
@@ -254,8 +253,7 @@ export default function AdminEstoquePage() {
     const review = products.filter((p) => p.status === 'pending_review').length;
     const with3D = products.filter((p) => Boolean(p.model_3d_url)).length;
     const totalBRLValue = products.reduce((acc, p) => acc + Number(p.price || 0), 0);
-    const totalRobuxValue = brlToRobux(totalBRLValue);
-    return { total, published, paused, review, with3D, totalBRLValue, totalRobuxValue };
+    return { total, published, paused, review, with3D, totalBRLValue };
   }, [products]);
 
   return (
@@ -330,7 +328,7 @@ export default function AdminEstoquePage() {
               Estoque Geral & Modelos 3D para Download
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Gerencie seus produtos, anexe arquivos 3D do Roblox (.rbxm, .rbxmx, .obj, .fbx, .glb)
+              Gerencie seus produtos, anexe arquivos 3D digitais (.glb, .gltf, .obj, .fbx, .zip)
               para os compradores baixarem após a compra, ajuste preços e controle a visibilidade no Mercado.
             </p>
           </div>
@@ -403,9 +401,6 @@ export default function AdminEstoquePage() {
               <span className="text-xl font-black text-emerald-600">
                 {formatBRL(metrics.totalBRLValue)}
               </span>
-              <span className="text-[10px] text-slate-400 font-medium block mt-0.5">
-                ≈ {formatRobux(metrics.totalRobuxValue)}
-              </span>
             </div>
           </div>
         </div>
@@ -416,7 +411,7 @@ export default function AdminEstoquePage() {
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Buscar por título, Asset ID ou descrição..."
+              placeholder="Buscar por título, ID ou descrição..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"
@@ -489,9 +484,9 @@ export default function AdminEstoquePage() {
                   <tr>
                     <th className="py-3.5 px-4">Item & Miniatura</th>
                     <th className="py-3.5 px-4">Categoria / Tipo</th>
-                    <th className="py-3.5 px-4">Modelo 3D Roblox</th>
-                    <th className="py-3.5 px-4">Preço (Robux / BRL)</th>
-                    <th className="py-3.5 px-4">Roblox Asset ID</th>
+                    <th className="py-3.5 px-4">Modelo 3D</th>
+                    <th className="py-3.5 px-4">Preço (BRL)</th>
+                    <th className="py-3.5 px-4">ID do Item</th>
                     <th className="py-3.5 px-4">Status</th>
                     <th className="py-3.5 px-4 text-center">Visibilidade</th>
                     <th className="py-3.5 px-4 text-right">Ações</th>
@@ -511,7 +506,6 @@ export default function AdminEstoquePage() {
 
                     return (
                       <tr key={product.item_id} className="hover:bg-slate-50/80 transition-colors">
-                        {/* Imagem + Título */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
                             <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1">
@@ -536,8 +530,6 @@ export default function AdminEstoquePage() {
                             </div>
                           </div>
                         </td>
-
-                        {/* Tipo de Ativo / Categoria */}
                         <td className="py-3.5 px-4">
                           <div className="space-y-0.5">
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 border border-slate-200 text-slate-700">
@@ -550,8 +542,6 @@ export default function AdminEstoquePage() {
                             )}
                           </div>
                         </td>
-
-                        {/* Modelo 3D Roblox */}
                         <td className="py-3.5 px-4">
                           {has3D ? (
                             <div className="inline-flex items-center gap-2">
@@ -573,8 +563,6 @@ export default function AdminEstoquePage() {
                             <span className="text-[11px] text-slate-400 italic">Sem arquivo 3D</span>
                           )}
                         </td>
-
-                        {/* Preço com botão de ajuste rápido */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-slate-900">
@@ -591,13 +579,7 @@ export default function AdminEstoquePage() {
                               <Edit3 className="w-3 h-3" />
                             </button>
                           </div>
-                          <span className="text-[10px] text-slate-500 flex items-center gap-1 mt-0.5">
-                            <RobuxIcon className="w-2.5 h-2.5 text-slate-400" />
-                            <span>≈ {formatRobux(brlToRobux(product.price))}</span>
-                          </span>
                         </td>
-
-                        {/* Roblox Asset ID */}
                         <td className="py-3.5 px-4 font-mono text-slate-500">
                           {product.roblox_asset_id ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] text-slate-700">
@@ -607,8 +589,6 @@ export default function AdminEstoquePage() {
                             <span className="text-slate-300">—</span>
                           )}
                         </td>
-
-                        {/* Status Badge */}
                         <td className="py-3.5 px-4">
                           <span
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${statusCfg.bg} ${statusCfg.text} ${statusCfg.border}`}
@@ -617,8 +597,6 @@ export default function AdminEstoquePage() {
                             <span>{statusCfg.label}</span>
                           </span>
                         </td>
-
-                        {/* Botão de Toggle de Disponibilidade 1 Clique */}
                         <td className="py-3.5 px-4 text-center">
                           <button
                             onClick={() => handleToggleStatus(product)}
@@ -645,8 +623,6 @@ export default function AdminEstoquePage() {
                             )}
                           </button>
                         </td>
-
-                        {/* Ações */}
                         <td className="py-3.5 px-4 text-right">
                           <div className="inline-flex items-center gap-1.5">
                             <Link
@@ -714,9 +690,6 @@ export default function AdminEstoquePage() {
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-mono"
                 />
               </div>
-              <span className="text-[11px] text-slate-400 mt-1 block">
-                ≈ {formatRobux(brlToRobux(newQuickPrice))} (Taxa: R$ 1,00 = 20 Robux)
-              </span>
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -763,6 +736,9 @@ export default function AdminEstoquePage() {
           }}
         />
       )}
+
+      {/* Modal Universal de Confirmação de Exclusão */}
+      <ConfirmDeleteDialog />
     </div>
   );
 }
@@ -799,7 +775,7 @@ export function ProductFormModal({
       ? product.tags.join(', ')
       : typeof product?.tags === 'string'
         ? product.tags
-        : 'roblox, ugc, 3d'
+        : '3d, digital, asset'
   );
 
   // Imagem Principal / Miniatura do Produto
@@ -815,7 +791,7 @@ export function ProductFormModal({
   const [uploadingAngle, setUploadingAngle] = useState<'front' | 'back' | 'left' | 'right' | null>(null);
   const [angleUploadError, setAngleUploadError] = useState<string | null>(null);
 
-  // Objeto / Modelo 3D Roblox (.rbxm, .rbxmx, .obj, .fbx, .glb, .zip)
+  // Objeto / Modelo 3D Digital (.glb, .gltf, .obj, .fbx, .zip)
   const [model3DUrl, setModel3DUrl] = useState(product?.model_3d_url || '');
   const [model3DFilename, setModel3DFilename] = useState(product?.model_3d_filename || '');
   const [model3DFormat, setModel3DFormat] = useState(product?.model_3d_format || '');
@@ -879,7 +855,7 @@ export function ProductFormModal({
     }
   };
 
-  // Renderiza a thumbnail 3D estática estilo Roblox a partir do modelo enviado
+  // Renderiza a thumbnail 3D estática a partir do modelo enviado
   const handleGenerate3DThumbnail = async (urlToUse?: string, formatToUse?: string) => {
     const targetUrl = urlToUse || model3DUrl;
     const targetFormat = formatToUse || model3DFormat;
@@ -903,7 +879,7 @@ export function ProductFormModal({
     }
   };
 
-  // Upload de Modelo 3D Roblox (.rbxm, .rbxmx, .obj, .fbx, .glb, .zip)
+  // Upload de Modelo 3D Digital (.glb, .gltf, .obj, .fbx, .zip)
   const handle3DFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -917,11 +893,11 @@ export function ProductFormModal({
       setModel3DFormat(res.format);
       setModel3DFilesize(res.filesize);
 
-      // Gera automaticamente a miniatura 3D estilo Roblox
+      // Gera automaticamente a miniatura 3D
       handleGenerate3DThumbnail(res.url, res.format);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setModel3DUploadError(e.message || 'Falha ao enviar modelo 3D Roblox.');
+      setModel3DUploadError(e.message || 'Falha ao enviar modelo 3D.');
     } finally {
       setIsUploading3D(false);
     }

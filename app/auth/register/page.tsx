@@ -19,8 +19,12 @@ import {
   Palette,
   Image as ImageIcon,
   HelpCircle,
+  Upload,
+  Camera,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
+import { uploadImage, resolveFileUrl } from '@/lib/api';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -33,6 +37,7 @@ export default function RegisterPage() {
   const [role, setRole] = useState<'buyer' | 'creator'>('buyer');
   const [robloxUserId, setRobloxUserId] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -142,7 +147,6 @@ export default function RegisterPage() {
               href="/"
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-indigo-400 hover:text-indigo-600 transition-colors mb-4 shadow-xs"
             >
-              <Gamepad2 className="w-4 h-4 text-indigo-600" />
               <span>UGC Marketplace</span>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             </Link>
@@ -151,7 +155,7 @@ export default function RegisterPage() {
               Crie sua Conta no Marketplace
             </h1>
             <p className="mt-2 text-sm text-slate-500 max-w-md mx-auto">
-              Junte-se à maior comunidade de criadores e compradores de itens UGC para Roblox.
+              Junte-se à maior comunidade de criadores e compradores de modelos 3D e itens digitais.
             </p>
           </div>
 
@@ -183,18 +187,16 @@ export default function RegisterPage() {
                   <button
                     type="button"
                     onClick={() => setRole('buyer')}
-                    className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                      role === 'buyer'
-                        ? 'border-indigo-600 bg-indigo-50/80 shadow-xs'
-                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300'
-                    }`}
+                    className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${role === 'buyer'
+                      ? 'border-indigo-600 bg-indigo-50/80 shadow-xs'
+                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300'
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <ShoppingBag
-                          className={`w-4 h-4 ${
-                            role === 'buyer' ? 'text-indigo-600 font-bold' : 'text-slate-400'
-                          }`}
+                          className={`w-4 h-4 ${role === 'buyer' ? 'text-indigo-600 font-bold' : 'text-slate-400'
+                            }`}
                         />
                         <span className={`text-sm font-bold ${role === 'buyer' ? 'text-indigo-900' : 'text-slate-800'}`}>
                           Comprador
@@ -205,25 +207,23 @@ export default function RegisterPage() {
                       )}
                     </div>
                     <p className="text-xs text-slate-500">
-                      Adquirir cosméticos e skins para personalizar seu avatar Roblox.
+                      Adquirir modelos 3D, cosméticos e ativos digitais exclusivos.
                     </p>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setRole('creator')}
-                    className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                      role === 'creator'
-                        ? 'border-violet-600 bg-violet-50/80 shadow-xs'
-                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300'
-                    }`}
+                    className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${role === 'creator'
+                      ? 'border-violet-600 bg-violet-50/80 shadow-xs'
+                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300'
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Palette
-                          className={`w-4 h-4 ${
-                            role === 'creator' ? 'text-violet-600 font-bold' : 'text-slate-400'
-                          }`}
+                          className={`w-4 h-4 ${role === 'creator' ? 'text-violet-600 font-bold' : 'text-slate-400'
+                            }`}
                         />
                         <span className={`text-sm font-bold ${role === 'creator' ? 'text-violet-900' : 'text-slate-800'}`}>
                           Criador UGC / Vendedor
@@ -261,7 +261,7 @@ export default function RegisterPage() {
                       maxLength={50}
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="ex: roblox_creator"
+                      placeholder="ex: criador_digital"
                       autoComplete="username"
                       disabled={isLoading}
                       className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
@@ -301,7 +301,7 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              {/* Campos Opcionais de Integração Roblox */}
+              {/* Campos Opcionais de Contato / Identificação */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                 <div>
                   <div className="flex items-center justify-between mb-2">
@@ -309,14 +309,8 @@ export default function RegisterPage() {
                       htmlFor="robloxUserId"
                       className="block text-xs font-semibold text-slate-700 uppercase tracking-wider"
                     >
-                      Roblox User ID <span className="text-slate-400 font-normal lowercase">(opcional)</span>
+                      ID / Contato Externo <span className="text-slate-400 font-normal lowercase">(opcional)</span>
                     </label>
-                    <div
-                      title="O seu ID numérico do perfil do Roblox (encontrado na URL do seu perfil no site do Roblox)"
-                      className="cursor-help text-slate-400 hover:text-slate-600"
-                    >
-                      <HelpCircle className="w-3.5 h-3.5" />
-                    </div>
                   </div>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -327,8 +321,8 @@ export default function RegisterPage() {
                       type="text"
                       maxLength={50}
                       value={robloxUserId}
-                      onChange={(e) => setRobloxUserId(e.target.value.replace(/[^0-9]/g, ''))}
-                      placeholder="Ex: 123456789"
+                      onChange={(e) => setRobloxUserId(e.target.value)}
+                      placeholder="Ex: @seu_perfil ou ID"
                       disabled={isLoading}
                       className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
                     />
@@ -336,27 +330,101 @@ export default function RegisterPage() {
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="avatarUrl"
-                    className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2"
-                  >
-                    Foto de Perfil URL <span className="text-slate-400 font-normal lowercase">(opcional)</span>
+                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+                    Foto de Perfil <span className="text-slate-400 font-normal lowercase">(por arquivo, opcional)</span>
                   </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <ImageIcon className="w-4 h-4" />
+
+                  {avatarUrl ? (
+                    <div className="flex items-center gap-3 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={resolveFileUrl(avatarUrl)}
+                        alt="Foto de Perfil"
+                        className="w-10 h-10 rounded-xl object-cover border border-slate-200 bg-white"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <span className="text-[11px] font-bold text-emerald-600 block">
+                          ✓ Foto Carregada
+                        </span>
+                        <span className="text-[10px] text-slate-400 truncate block">
+                          Pronta para o cadastro
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <label className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold cursor-pointer transition-colors">
+                          <span>Trocar</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={isUploadingAvatar || isLoading}
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              setIsUploadingAvatar(true);
+                              setErrorMessage(null);
+                              try {
+                                const res = await uploadImage(file);
+                                setAvatarUrl(res.url);
+                              } catch (err: unknown) {
+                                const error = err as { message?: string };
+                                setErrorMessage(error?.message || 'Falha ao enviar foto de perfil.');
+                              } finally {
+                                setIsUploadingAvatar(false);
+                              }
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setAvatarUrl('')}
+                          disabled={isUploadingAvatar || isLoading}
+                          className="p-1 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                          title="Remover foto"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                    <input
-                      id="avatarUrl"
-                      type="url"
-                      maxLength={255}
-                      value={avatarUrl}
-                      onChange={(e) => setAvatarUrl(e.target.value)}
-                      placeholder="https://..."
-                      disabled={isLoading}
-                      className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
-                    />
-                  </div>
+                  ) : (
+                    <label
+                      className={`w-full py-2.5 px-3.5 rounded-xl border border-dashed border-slate-300 hover:border-indigo-500 hover:bg-indigo-50/40 text-slate-600 hover:text-indigo-600 transition-all flex items-center justify-center gap-2 cursor-pointer text-xs font-semibold ${isUploadingAvatar ? 'opacity-60 pointer-events-none' : ''
+                        }`}
+                    >
+                      {isUploadingAvatar ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                          <span>Enviando arquivo de imagem...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Camera className="w-4 h-4 text-slate-400 group-hover:text-indigo-600" />
+                          <span>Escolher Foto do Computador (PNG, JPG)</span>
+                        </>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isUploadingAvatar || isLoading}
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setIsUploadingAvatar(true);
+                          setErrorMessage(null);
+                          try {
+                            const res = await uploadImage(file);
+                            setAvatarUrl(res.url);
+                          } catch (err: unknown) {
+                            const error = err as { message?: string };
+                            setErrorMessage(error?.message || 'Falha ao enviar foto de perfil.');
+                          } finally {
+                            setIsUploadingAvatar(false);
+                          }
+                        }}
+                      />
+                    </label>
+                  )}
                 </div>
               </div>
 
@@ -400,21 +468,20 @@ export default function RegisterPage() {
                     <div className="mt-2">
                       <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden flex gap-1">
                         <div
-                          className={`h-full transition-all duration-300 rounded-full ${
-                            strengthScore <= 1
-                              ? 'w-1/3 bg-rose-500'
-                              : strengthScore <= 3
+                          className={`h-full transition-all duration-300 rounded-full ${strengthScore <= 1
+                            ? 'w-1/3 bg-rose-500'
+                            : strengthScore <= 3
                               ? 'w-2/3 bg-amber-500'
                               : 'w-full bg-emerald-500'
-                          }`}
+                            }`}
                         />
                       </div>
                       <span className="text-[10px] text-slate-500 mt-1 block font-medium">
                         {strengthScore <= 1
                           ? 'Senha fraca'
                           : strengthScore <= 3
-                          ? 'Senha razoável'
-                          : 'Senha excelente'}
+                            ? 'Senha razoável'
+                            : 'Senha excelente'}
                       </span>
                     </div>
                   )}
@@ -479,7 +546,7 @@ export default function RegisterPage() {
                       href="#"
                       onClick={(e) => {
                         e.preventDefault();
-                        alert('Termos de Uso do UGC Marketplace: Respeite as diretrizes da comunidade Roblox e as regras de propriedade intelectual.');
+                        alert('Termos de Uso da Plataforma: Respeite as diretrizes da comunidade e as regras de propriedade intelectual.');
                       }}
                       className="text-indigo-600 hover:text-indigo-800 font-semibold underline"
                     >

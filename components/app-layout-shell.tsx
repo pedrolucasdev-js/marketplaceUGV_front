@@ -28,8 +28,7 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
   const isProtectedClientRoute =
     pathname.startsWith('/client/pedidos') ||
     pathname.startsWith('/client/perfil') ||
-    pathname.startsWith('/client/carrinho') ||
-    pathname.startsWith('/client/favoritos');
+    pathname.startsWith('/client/carrinho');
   const isAuthRoute = pathname.startsWith('/auth/login') || pathname.startsWith('/auth/register');
 
   // Redireciona usuários já autenticados que acessam páginas de login/registro
@@ -55,7 +54,7 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  
+
   // 1. VALIDAÇÃO DE PERMISSÕES PARA TELAS ADMINISTRATIVAS (/admin/*)
   if (isAdminRoute) {
     // Caso A: Usuário NÃO autenticado (Visitante deslogado)

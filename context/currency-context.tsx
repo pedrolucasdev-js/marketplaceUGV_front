@@ -35,17 +35,19 @@ const CurrencyContext = createContext<CurrencyContextValue | undefined>(undefine
 const STORAGE_KEY = 'ugc_preferred_currency';
 
 export function CurrencyProvider({ children }: { children: React.ReactNode }) {
-  const [currency, setCurrencyState] = useState<SupportedCurrency>('BRL');
-  const [isInitialized, setIsInitialized] = useState(false);
-
-  // Carrega preferência do localStorage
-  useEffect(() => {
+  const [currency, setCurrencyState] = useState<SupportedCurrency>(() => {
+    if (typeof window === 'undefined') return 'BRL';
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved === 'USD' || saved === 'BRL') {
-        setCurrencyState(saved);
+        return saved;
       }
     } catch {}
+    return 'BRL';
+  });
+  const [isInitialized, setIsInitialized] = useState(false);
+
+  useEffect(() => {
     setIsInitialized(true);
   }, []);
 

@@ -21,12 +21,11 @@ export function proxy(request: NextRequest) {
     }
   }
 
-  // 2. Proteger telas pessoais do cliente (/client/pedidos, /client/perfil, /client/carrinho, /client/favoritos)
+  // 2. Proteger telas pessoais do cliente (/client/pedidos, /client/perfil, /client/carrinho)
   const isProtectedClient =
     pathname.startsWith('/client/pedidos') ||
     pathname.startsWith('/client/perfil') ||
-    pathname.startsWith('/client/carrinho') ||
-    pathname.startsWith('/client/favoritos');
+    pathname.startsWith('/client/carrinho');
 
   if (isProtectedClient && !token) {
     const loginUrl = new URL('/auth/login', request.url);
