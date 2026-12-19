@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { LogOut, LogIn, Loader2, Camera } from 'lucide-react';
+import { TbLogout2, TbLogin2, TbLoader2, TbCamera } from 'react-icons/tb';
 import { SidebarFooter as FooterBase } from '@/components/ui/sidebar';
 import { useAuth } from '@/context/auth-context';
 import { updateProfile, uploadImage, resolveFileUrl } from '@/lib/api';
@@ -39,12 +39,12 @@ export function SidebarUserFooter({ isCreatorOrAdmin = false }: SidebarUserFoote
   const currentAvatar = editAvatarUrl || user?.avatar_url;
 
   return (
-    <FooterBase className="p-3 border-t border-slate-200 mt-auto bg-white">
+    <FooterBase className="mt-auto border-t border-sidebar-border bg-sidebar p-2">
       {isAuthenticated && user ? (
-        <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 border border-slate-200 gap-2">
+        <div className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-sidebar-accent">
           <div className="flex items-center gap-2.5 overflow-hidden flex-1 min-w-0">
             {/* Foto de Perfil com Opção de Upload ao Passar o Mouse */}
-            <div className="relative group/avatar w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-xs overflow-hidden ring-1 ring-slate-200">
+            <div className="relative group/avatar size-8 rounded-lg bg-sidebar-accent flex items-center justify-center text-sidebar-foreground text-xs font-semibold shrink-0 overflow-hidden border border-sidebar-border">
               {currentAvatar ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -57,13 +57,13 @@ export function SidebarUserFooter({ isCreatorOrAdmin = false }: SidebarUserFoote
               )}
 
               <label
-                className="absolute inset-0 bg-black/60 rounded-xl opacity-0 group-hover/avatar:opacity-100 flex flex-col items-center justify-center text-white text-[9px] font-semibold transition-opacity cursor-pointer"
+                className="absolute inset-0 bg-black/60 rounded-lg opacity-0 group-hover/avatar:opacity-100 flex flex-col items-center justify-center text-white text-[9px] font-semibold transition-opacity cursor-pointer"
                 title="Alterar foto de perfil"
               >
                 {isUploadingAvatar ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
+                  <TbLoader2 className="w-3.5 h-3.5 animate-spin text-white" />
                 ) : (
-                  <Camera className="w-3.5 h-3.5 text-white" />
+                  <TbCamera className="w-3.5 h-3.5 text-white" />
                 )}
                 <span className="sr-only">Trocar Foto</span>
                 <input
@@ -81,18 +81,13 @@ export function SidebarUserFooter({ isCreatorOrAdmin = false }: SidebarUserFoote
 
             <Link
               href={isCreatorOrAdmin ? '/admin/perfil' : '/client/perfil'}
-              className="flex flex-col min-w-0 group/info hover:opacity-85 transition-opacity"
+              className="flex flex-col min-w-0 leading-tight"
               title="Acessar meu perfil"
             >
-              <span className="text-xs font-bold text-slate-800 truncate group-hover/info:text-indigo-600 transition-colors">
+              <span className="text-[13px] font-medium text-sidebar-foreground truncate">
                 {user.username}
               </span>
-              <span className="text-[10px] text-slate-500 truncate capitalize font-medium flex items-center gap-1.5">
-                {user?.masterrole && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xs">
-                    MASTER
-                  </span>
-                )}
+              <span className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
                 <span>
                   {user.role === 'creator'
                     ? 'Criador UGC'
@@ -100,6 +95,12 @@ export function SidebarUserFooter({ isCreatorOrAdmin = false }: SidebarUserFoote
                       ? 'Administrador'
                       : 'Comprador'}
                 </span>
+                {user?.masterrole && (
+                  <>
+                    <span aria-hidden>·</span>
+                    <span>Master</span>
+                  </>
+                )}
               </span>
             </Link>
           </div>
@@ -107,19 +108,19 @@ export function SidebarUserFooter({ isCreatorOrAdmin = false }: SidebarUserFoote
           <button
             type="button"
             onClick={logout}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-border/60 transition-colors cursor-pointer shrink-0"
             title="Encerrar sessão"
           >
-            <LogOut className="w-4 h-4" />
+            <TbLogout2 className="w-4 h-4" />
           </button>
         </div>
       ) : (
         <div className="flex flex-col gap-2">
           <Link
             href="/auth/login"
-            className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-all shadow-xs"
+            className="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-lg bg-sidebar-primary hover:bg-sidebar-primary/90 text-sidebar-primary-foreground text-[13px] font-medium transition-colors"
           >
-            <LogIn className="w-3.5 h-3.5" />
+            <TbLogin2 className="w-3.5 h-3.5" />
             <span>Entrar</span>
           </Link>
         </div>

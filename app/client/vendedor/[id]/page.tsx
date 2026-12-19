@@ -1,31 +1,11 @@
 'use client';
 
+import { cartStore } from '@/lib/cart-store';
+import { useCart } from '@/hooks/use-cart';
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowLeft,
-  ShoppingCart,
-  Heart,
-  Star,
-  Search,
-  CheckCircle2,
-  Package,
-  Boxes,
-  ShieldCheck,
-  Calendar,
-  ExternalLink,
-  Loader2,
-  AlertCircle,
-  MessageSquare,
-  Sparkles,
-  TrendingUp,
-  User as UserIcon,
-  Filter,
-  X,
-  Send,
-  ShoppingBag,
-} from 'lucide-react';
+import { TbArrowLeft, TbShoppingCart, TbStar, TbSearch, TbCircleCheck, TbPackage, TbBoxMultiple, TbShieldCheck, TbCalendar, TbExternalLink, TbLoader2, TbAlertCircle, TbMessage, TbTrendingUp, TbUser as UserIcon, TbFilter, TbX, TbSend, TbShoppingBag, TbUsers, TbBolt } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import { useCurrency } from '@/context/currency-context';
 import {
@@ -40,6 +20,13 @@ import { ProductCard } from '@/components/product/product-card';
 import { CurrencySwitcher } from '@/components/currency/currency-switcher';
 import { VerifiedBadge } from '@/components/product/product-icons';
 import { SellerCustomOrderChat } from '@/components/seller/chat';
+import {
+  FollowIntroModal,
+  FollowSellerButton,
+  SellerFollowersGrid,
+  useFollowState,
+  useSellerFollowers,
+} from '@/components/seller/follow/follow-seller';
 
 interface SellerPageProps {
   params: Promise<{ id: string }>;
@@ -57,25 +44,12 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Filtros de produtos do criador
-  const [activeTab, setActiveTab] = useState<'products' | 'reviews'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'reviews' | 'followers'>('products');
   const [productSearch, setProductSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'price_asc' | 'price_desc'>('recent');
 
-  // Carrinho e favoritos (inicialização preguiçosa a partir do localStorage)
-  const [cartCount, setCartCount] = useState<number>(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const savedCart = localStorage.getItem('ugc_user_cart');
-      if (savedCart) {
-        const parsed = JSON.parse(savedCart);
-        if (Array.isArray(parsed)) {
-          return parsed.reduce((acc, it) => acc + (it.quantity || 1), 0);
-        }
-      }
-    } catch { }
-    return 0;
-  });
+  const { count: cartCount } = useCart();
 
   const [favoriteIds, setFavoriteIds] = useState<number[]>(() => {
     if (typeof window === 'undefined') return [];
@@ -93,6 +67,12 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   // Chat em Tempo Real e Pedidos Personalizados
   const [isChatOpen, setIsChatOpen] = useState(false);
+  // Seguir com aprovação: só clientes aprovados conversam com o vendedor
+  const follow = useFollowState(profileData?.seller.user_id ?? 0, !!profileData?.seller.user_id);
+  const [isFollowModalOpen, setIsFollowModalOpen] = useState(false);
+  const closeFollowModal = React.useCallback(() => setIsFollowModalOpen(false), []);
+  // Lista pública de seguidores aprovados (recarrega quando o vínculo do visitante muda)
+  const sellerFollowers = useSellerFollowers(profileData?.seller.user_id ?? 0, follow.state?.status);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('chat') === '1') setIsChatOpen(true);
   }, []);
@@ -165,19 +145,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
     e.preventDefault();
     e.stopPropagation();
     try {
-      const currentCart = JSON.parse(localStorage.getItem('ugc_user_cart') || '[]');
-      const existing = currentCart.findIndex(
-        (it: { product: { item_id: number } }) => it.product.item_id === product.item_id
-      );
-      if (existing >= 0) {
-        currentCart[existing].quantity += 1;
-      } else {
-        currentCart.push({ product, quantity: 1 });
-      }
-      localStorage.setItem('ugc_user_cart', JSON.stringify(currentCart));
-      setCartCount(
-        currentCart.reduce((acc: number, it: { quantity?: number }) => acc + (it.quantity || 1), 0)
-      );
+      cartStore.add(product);
       showToast(`"${product.title}" adicionado ao carrinho!`);
     } catch {
       showToast('Erro ao adicionar produto ao carrinho.');
@@ -271,7 +239,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-[#0c0e14] text-slate-900 dark:text-zinc-100 flex flex-col items-center justify-center p-6">
-        <Loader2 className="w-10 h-10 text-indigo-600 animate-spin mb-4" />
+        <TbLoader2 className="w-10 h-10 text-indigo-600 animate-spin mb-4" />
         <p className="text-sm font-semibold text-slate-600 dark:text-zinc-400">
           Carregando perfil e vitrine do vendedor...
         </p>
@@ -283,7 +251,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-[#0c0e14] text-slate-900 dark:text-zinc-100 flex flex-col items-center justify-center p-6 text-center">
         <div className="w-16 h-16 rounded-3xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 flex items-center justify-center mb-4">
-          <AlertCircle className="w-8 h-8" />
+          <TbAlertCircle className="w-8 h-8" />
         </div>
         <h2 className="text-xl font-bold mb-2">Vendedor não encontrado</h2>
         <p className="text-sm text-slate-500 dark:text-zinc-400 max-w-md mb-6">
@@ -293,7 +261,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
           href="/client/produtos_view"
           className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all flex items-center gap-2"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <TbArrowLeft className="w-4 h-4" />
           <span>Voltar ao Catálogo</span>
         </Link>
       </div>
@@ -314,7 +282,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
           <div className="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold shadow-2xl flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
+            <TbCircleCheck className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
             <span>{toastMessage}</span>
           </div>
         </div>
@@ -327,7 +295,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
             href="/client/produtos_view"
             className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition-colors"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <TbArrowLeft className="w-4 h-4" />
             <span>Voltar ao Mercado</span>
           </Link>
 
@@ -339,7 +307,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
               className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors relative flex items-center gap-1.5 shadow-xs"
               title="Meu Carrinho"
             >
-              <ShoppingCart className="w-4 h-4" />
+              <TbShoppingCart className="w-4 h-4" />
               {cartCount > 0 && (
                 <span className="bg-white text-indigo-700 text-[10px] font-black px-1.5 py-0.2 rounded-full">
                   {cartCount}
@@ -418,9 +386,23 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
 
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs text-slate-500 dark:text-zinc-500 pt-1">
                   <div className="flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                    <TbCalendar className="w-3.5 h-3.5 text-slate-400" />
                     <span>Membro desde {memberSinceYear}</span>
                   </div>
+
+                  {sellerFollowers.total !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('followers')}
+                      className="flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer"
+                    >
+                      <TbUsers className="w-3.5 h-3.5 text-slate-400" />
+                      <span>
+                        <strong className="font-bold text-slate-700 dark:text-zinc-300">{sellerFollowers.total}</strong>{' '}
+                        {sellerFollowers.total === 1 ? 'seguidor' : 'seguidores'}
+                      </span>
+                    </button>
+                  )}
 
                   {seller.roblox_profile_url && (
                     <a
@@ -430,7 +412,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                       className="inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline font-semibold"
                     >
                       <span>Portfólio / Site Oficial</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <TbExternalLink className="w-3.5 h-3.5" />
                     </a>
                   )}
                 </div>
@@ -439,13 +421,14 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
 
             {/* Bloco Direita: Botões de Ação */}
             <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3 shrink-0">
+              <FollowSellerButton follow={follow} onRequestIntro={() => setIsFollowModalOpen(true)} />
               <button
                 type="button"
                 onClick={() => setIsChatOpen(true)}
                 className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white text-xs font-bold flex items-center gap-2 transition-all shadow-md hover:shadow-indigo-500/25 cursor-pointer active:scale-95"
               >
-                <MessageSquare className="w-4 h-4" />
-                <span>Chat & Pedido Personalizado</span>
+                <TbMessage className="w-4 h-4" />
+                <span>Conversar com o vendedor</span>
               </button>
 
               <button
@@ -453,7 +436,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                 onClick={() => setIsReviewModalOpen(true)}
                 className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 text-xs font-bold flex items-center gap-2 transition-all border border-slate-200 dark:border-zinc-700 cursor-pointer active:scale-95"
               >
-                <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
+                <TbStar className="w-4 h-4 fill-amber-400 text-amber-400" />
                 <span>Avaliar Vendedor</span>
               </button>
             </div>
@@ -471,7 +454,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                 </span>
               </div>
               <div className="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                <Boxes className="w-5 h-5" />
+                <TbBoxMultiple className="w-5 h-5" />
               </div>
             </div>
 
@@ -485,7 +468,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                 </span>
               </div>
               <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <CheckCircle2 className="w-5 h-5" />
+                <TbCircleCheck className="w-5 h-5" />
               </div>
             </div>
 
@@ -500,7 +483,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                   </span>
                   <div className="flex items-center">
                     {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
+                      <TbStar
                         key={star}
                         className={`w-3.5 h-3.5 ${star <= Math.round(stats.average_rating)
                           ? 'text-amber-400 fill-amber-400'
@@ -515,7 +498,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                 </div>
               </div>
               <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <Star className="w-5 h-5 fill-amber-500" />
+                <TbStar className="w-5 h-5 fill-amber-500" />
               </div>
             </div>
           </div>
@@ -531,7 +514,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                 : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
                 }`}
             >
-              <Package className="w-4 h-4" />
+              <TbPackage className="w-4 h-4" />
               <span>Todos os Produtos ({stats.total_products})</span>
             </button>
 
@@ -542,8 +525,19 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                 : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
                 }`}
             >
-              <MessageSquare className="w-4 h-4" />
+              <TbMessage className="w-4 h-4" />
               <span>Avaliações dos Clientes ({stats.total_reviews})</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('followers')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${activeTab === 'followers'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                }`}
+            >
+              <TbUsers className="w-4 h-4" />
+              <span>Seguidores ({sellerFollowers.total ?? '…'})</span>
             </button>
           </div>
         </div>
@@ -553,7 +547,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
             {/* Barra de Busca e Filtros */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white dark:bg-[#12141c] p-3 rounded-2xl border border-slate-200 dark:border-zinc-800">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <TbSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={productSearch}
@@ -594,7 +588,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
             {filteredProducts.length === 0 ? (
               <div className="bg-white dark:bg-[#12141c] p-12 rounded-3xl border border-slate-200 dark:border-zinc-800 text-center space-y-3">
                 <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center mx-auto text-slate-400">
-                  <Package className="w-8 h-8" />
+                  <TbPackage className="w-8 h-8" />
                 </div>
                 <h3 className="text-sm font-bold text-slate-800 dark:text-zinc-200">
                   Nenhum produto encontrado
@@ -625,6 +619,10 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
         {/* =========================================================================
          * ABA 2: AVALIAÇÕES DOS CLIENTES
          * ========================================================================= */}
+        {activeTab === 'followers' && (
+          <SellerFollowersGrid followers={sellerFollowers} sellerName={seller.username} />
+        )}
+
         {activeTab === 'reviews' && (
           <div className="space-y-6">
             <div className="bg-white dark:bg-[#12141c] p-6 rounded-3xl border border-slate-200 dark:border-zinc-800/80 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm">
@@ -635,7 +633,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                   </span>
                   <div className="flex items-center justify-center gap-1 my-1">
                     {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
+                      <TbStar
                         key={star}
                         className={`w-4 h-4 ${star <= Math.round(stats.average_rating)
                           ? 'text-amber-400 fill-amber-400'
@@ -651,11 +649,11 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
 
                 <div className="space-y-1 text-xs text-slate-600 dark:text-zinc-400 border-l border-slate-200 dark:border-zinc-800 pl-6">
                   <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                    <TbShieldCheck className="w-4 h-4 text-emerald-500" />
                     <span>Todas as avaliações são de compradores reais</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-indigo-500" />
+                    <TbBolt className="w-4 h-4 text-indigo-500" />
                     <span>Itens verificados e entregues instantaneamente</span>
                   </div>
                 </div>
@@ -666,7 +664,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                 onClick={() => setIsReviewModalOpen(true)}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-2 transition-all shadow-sm cursor-pointer"
               >
-                <Star className="w-4 h-4 fill-white" />
+                <TbStar className="w-4 h-4 fill-white" />
                 <span>Deixar Minha Avaliação</span>
               </button>
             </div>
@@ -675,7 +673,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
             {reviews.length === 0 ? (
               <div className="bg-white dark:bg-[#12141c] p-12 rounded-3xl border border-slate-200 dark:border-zinc-800 text-center space-y-3">
                 <div className="w-16 h-16 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-500 flex items-center justify-center mx-auto">
-                  <Star className="w-8 h-8 fill-amber-500" />
+                  <TbStar className="w-8 h-8 fill-amber-500" />
                 </div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-zinc-100">
                   Nenhuma avaliação recebida ainda
@@ -719,7 +717,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                               @{rev.buyer?.username || 'Comprador Anônimo'}
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3" />
+                              <TbCircleCheck className="w-3 h-3" />
                               Comprador Verificado
                             </span>
                           </div>
@@ -727,7 +725,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                           <div className="flex items-center gap-2 mt-0.5">
                             <div className="flex items-center">
                               {[1, 2, 3, 4, 5].map((star) => (
-                                <Star
+                                <TbStar
                                   key={star}
                                   className={`w-3 h-3 ${star <= rev.rating
                                     ? 'text-amber-400 fill-amber-400'
@@ -748,7 +746,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                           href={`/client/produtos/${rev.product.item_id}`}
                           className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-700 dark:text-zinc-300 hover:text-indigo-600 transition-colors shrink-0"
                         >
-                          <Package className="w-3.5 h-3.5" />
+                          <TbPackage className="w-3.5 h-3.5" />
                           <span className="truncate max-w-[140px] font-medium">
                             {rev.product.title}
                           </span>
@@ -775,7 +773,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
           <div className="bg-white dark:bg-[#12141c] rounded-3xl border border-slate-200 dark:border-zinc-800 max-w-md w-full p-6 space-y-5 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
               <div className="flex items-center gap-2">
-                <Star className="w-5 h-5 text-amber-500 fill-amber-500" />
+                <TbStar className="w-5 h-5 text-amber-500 fill-amber-500" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                   Avaliar vendedor {seller.username}
                 </h3>
@@ -784,13 +782,13 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                 onClick={() => setIsReviewModalOpen(false)}
                 className="text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 cursor-pointer p-1"
               >
-                <X className="w-5 h-5" />
+                <TbX className="w-5 h-5" />
               </button>
             </div>
 
             {reviewError && (
               <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+                <TbAlertCircle className="w-4 h-4 shrink-0" />
                 <span>{reviewError}</span>
               </div>
             )}
@@ -808,7 +806,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                       onClick={() => setReviewRating(star)}
                       className="p-1 hover:scale-110 transition-transform cursor-pointer"
                     >
-                      <Star
+                      <TbStar
                         className={`w-7 h-7 ${star <= reviewRating
                           ? 'text-amber-400 fill-amber-400'
                           : 'text-slate-300 dark:text-zinc-700'
@@ -880,12 +878,12 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
                 >
                   {isSubmittingReview ? (
                     <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <TbLoader2 className="w-3.5 h-3.5 animate-spin" />
                       <span>Enviando...</span>
                     </>
                   ) : (
                     <>
-                      <Send className="w-3.5 h-3.5" />
+                      <TbSend className="w-3.5 h-3.5" />
                       <span>Publicar Avaliação</span>
                     </>
                   )}
@@ -896,10 +894,15 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
         </div>
       )}
 
+      {isFollowModalOpen && (
+        <FollowIntroModal follow={follow} sellerName={seller.username} onClose={closeFollowModal} />
+      )}
+
       {/* Widget Flutuante do Chat em Tempo Real e Pedidos Personalizados */}
       <SellerCustomOrderChat
         key={`${seller.user_id}-${user?.user_id ?? 'guest'}`}
         sellerId={seller.user_id}
+        follow={follow}
         sellerName={seller.username}
         sellerAvatar={seller.avatar_url || undefined}
         isOpen={isChatOpen}

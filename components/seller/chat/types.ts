@@ -19,7 +19,12 @@ export interface CustomOrderProposal {
   deadlineDays: number;
   referenceImages: string[];
   paymentEnabled?: boolean;
-  status: 'delivered' | 'pending' | 'accepted' | 'in_progress' | 'completed' | 'rejected';
+  /** Taxa da plataforma cobrada no sinal (centavos); null enquanto o sinal não foi gerado. */
+  platformFeeCents?: number | null;
+  canManage?: boolean;
+  /** Vendedor pode excluir: falso quando o sinal já foi pago. */
+  canDelete?: boolean;
+  status: 'delivered' | 'pending' | 'accepted' | 'in_progress' | 'balance_paid' | 'release_pending' | 'completed' | 'rejected';
   createdAt: string;
 }
 
@@ -59,6 +64,7 @@ export interface ChatConversationSummary {
   sellerAvatar?: string;
   lastMessage: string;
   lastMessageAt: string;
+  lastIncomingMessageId?: number;
   proposal?: CustomOrderProposal;
   unreadCount?: number;
 }

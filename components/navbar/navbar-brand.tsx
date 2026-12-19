@@ -1,25 +1,21 @@
-'use client';
-
-import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 
 interface NavbarBrandProps {
   homeHref?: string;
+  appearance?: 'light' | 'dark' | 'theme';
 }
 
-export function NavbarBrand({ homeHref = '/client/home' }: NavbarBrandProps) {
+export function NavbarBrand({ homeHref = '/client/home', appearance = 'theme' }: NavbarBrandProps) {
   return (
-    <div className="flex items-center gap-3 shrink-0">
-      <Link href={homeHref} className="flex items-center gap-2.5 group">
-        <div className="flex flex-col">
-          <span className="font-black text-base sm:text-lg tracking-tight text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-blue-400 transition-colors leading-none">
-            Blox Tradder
-          </span>
-          <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold tracking-wider uppercase mt-0.5">
-            Mercado UGC Oficial
-          </span>
-        </div>
-      </Link>
-    </div>
+    <Link href={homeHref} aria-label="Página inicial" className="inline-flex w-fit shrink-0 items-center">
+      <Image
+        src="/logo-marca.png"
+        width={488}
+        height={283}
+        alt=""
+        className={`h-9 w-auto ${appearance === 'theme' ? 'invert dark:invert-0' : appearance === 'light' ? 'invert' : ''}`}
+      />
+    </Link>
   );
 }

@@ -1,312 +1,277 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { Loader2, AlertCircle, RotateCcw } from 'lucide-react';
-import { resolveFileUrl } from '@/lib/api';
+import { TbAlertCircle, TbLoader2, TbMinus, TbPlus, TbRotate2 } from 'react-icons/tb';
+import { loadProductModel } from '@/lib/product-model-loader';
+import type { Product3DFile } from '@/lib/api';
 
 interface ProductCard3DViewerProps {
   modelUrl: string;
-  format?: string | null;
-  filename?: string | null;
-  className?: string;
+  productId: number;
+  files: readonly Product3DFile[];
+  format: string;
   staticMode?: boolean;
+  fallback?: React.ReactNode;
+}
+
+type ViewAction = 'reset' | 'in' | 'out' | 'left' | 'right' | 'up' | 'down';
+
+function disposeModel(object: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  object.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return;
+    geometries.add(child.geometry);
+    for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+      materials.add(material);
+      for (const value of Object.values(material)) {
+        if (value instanceof THREE.Texture) textures.add(value);
+      }
+    }
+  });
+  geometries.forEach(geometry => geometry.dispose());
+  materials.forEach(material => material.dispose());
+  textures.forEach(texture => texture.dispose());
 }
 
 export function ProductCard3DViewer({
   modelUrl,
+  productId,
+  files,
   format,
-  filename,
-  className = '',
   staticMode = false,
+  fallback,
 }: ProductCard3DViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const sceneRef = useRef<THREE.Scene | null>(null);
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const controlsRef = useRef<OrbitControls | null>(null);
-  const animFrameIdRef = useRef<number | null>(null);
-
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const effectiveFormat = (
-    format ||
-    (filename ? filename.split('.').pop() : '') ||
-    modelUrl.split('.').pop() ||
-    ''
-  ).toLowerCase().trim();
-
-  const isRenderable = ['glb', 'gltf', 'obj', 'fbx'].includes(effectiveFormat);
-  const resolvedUrl = resolveFileUrl(modelUrl);
+  const runViewAction = useRef<(action: ViewAction) => void>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [poster, setPoster] = useState<string>();
 
   useEffect(() => {
-    if (!isRenderable || !containerRef.current || !resolvedUrl) {
-      setIsLoading(false);
-      if (!isRenderable) {
-        setErrorMsg('Formato não renderizável na Web');
-      }
-      return;
-    }
-
     const container = containerRef.current;
-    let isDisposed = false;
+    if (!container) return;
+    let disposed = false;
+    let model: THREE.Object3D | undefined;
+    let releaseRenderer: (() => void) | undefined;
 
-    setIsLoading(true);
-    setErrorMsg(null);
-
-    // 1. Scene
-    const scene = new THREE.Scene();
-    sceneRef.current = scene;
-
-    // 2. Camera - Ângulo Isométrico 3D (perfeitamente nivelado e centralizado)
-    const width = container.clientWidth || 250;
-    const height = container.clientHeight || 250;
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
-    camera.position.set(1.4, 0.45, 2.4);
-    camera.lookAt(0, 0, 0);
-    cameraRef.current = camera;
-
-    // 3. Renderer
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: true,
-    });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.3;
-    rendererRef.current = renderer;
-
-    while (container.firstChild) {
-      container.removeChild(container.firstChild);
-    }
-    container.appendChild(renderer.domElement);
-
-    // 4. OrbitControls - NUNCA rotaciona sozinho (estático)
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
-    controls.autoRotate = false; // Não fica rodando sozinho
-    controls.autoRotateSpeed = 0;
-    controls.enableZoom = false; // Não captura o scroll da página
-    controls.enablePan = false;
-    controls.maxDistance = 6;
-    controls.minDistance = 1;
-    controlsRef.current = controls;
-
-    // 5. Iluminação de Estúdio 3D
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.3);
-    scene.add(ambientLight);
-
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x333344, 0.9);
-    hemiLight.position.set(0, 10, 0);
-    scene.add(hemiLight);
-
-    const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.7);
-    dirLight1.position.set(4, 6, 5);
-    scene.add(dirLight1);
-
-    const dirLight2 = new THREE.DirectionalLight(0x00a2ff, 0.4);
-    dirLight2.position.set(-4, -1, -3);
-    scene.add(dirLight2);
-
-    // 6. Centralização rigorosa e Enquadramento do Modelo (Evita corte e modelo baixo)
-    const handleLoadedObject = (object: THREE.Object3D) => {
-      if (isDisposed) return;
-
-      // Atualiza transformações de todo o grafo do modelo
-      object.updateMatrixWorld(true);
-
-      // Mede o bounding box preciso do modelo
-      const box = new THREE.Box3().setFromObject(object);
-      const center = new THREE.Vector3();
-      box.getCenter(center);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-
-      // Desloca o modelo para que o centro exato fique na origem local (0, 0, 0)
-      object.position.x -= center.x;
-      object.position.y -= center.y;
-      object.position.z -= center.z;
-
-      // Wrapper group garante que qualquer escala ou rotação seja em torno de (0, 0, 0)
-      const wrapper = new THREE.Group();
-      wrapper.add(object);
-
-      // Enquadramento seguro (1.7 de fator de escala garante margem confortável para não cortar)
-      const maxDim = Math.max(size.x, size.y, size.z);
-      if (maxDim > 0) {
-        const targetScale = 1.7 / maxDim;
-        wrapper.scale.setScalar(targetScale);
+    function start() {
+      if (!container || disposed) return;
+      let renderer: THREE.WebGLRenderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      } catch {
+        setStatus('error');
+        return;
       }
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      renderer.domElement.style.display = 'block';
+      container.appendChild(renderer.domElement);
 
-      object.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const mesh = child as THREE.Mesh;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-          if (!mesh.material) {
-            mesh.material = new THREE.MeshStandardMaterial({
-              color: 0xcccccc,
-              roughness: 0.35,
-              metalness: 0.15,
-            });
-          }
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(34, 1, 0.01, 500);
+      const initialDirection = new THREE.Vector3(0.72, 0.38, 1).normalize();
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enabled = !staticMode;
+      controls.enablePan = false;
+      controls.rotateSpeed = 0.85;
+      controls.zoomSpeed = 0.9;
+      controls.touches.ONE = THREE.TOUCH.ROTATE;
+      controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+      controls.minPolarAngle = 0.12;
+      controls.maxPolarAngle = Math.PI - 0.12;
+
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x818794, 1.55));
+      const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+      keyLight.position.set(4, 6, 5);
+      scene.add(keyLight);
+      const fillLight = new THREE.DirectionalLight(0xf1f5ff, 1.15);
+      fillLight.position.set(-4, 2, -3);
+      scene.add(fillLight);
+
+      let fitDistance = 0;
+      const render = () => renderer.render(scene, camera);
+      const reset = () => {
+        camera.position.copy(initialDirection).multiplyScalar(fitDistance);
+        controls.update();
+        render();
+      };
+      const resize = () => {
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+        if (!width || !height) return;
+        const previousFit = fitDistance;
+        camera.aspect = width / height;
+        const verticalFov = THREE.MathUtils.degToRad(camera.fov / 2);
+        const horizontalFov = Math.atan(Math.tan(verticalFov) * camera.aspect);
+        fitDistance = 1.13 / Math.sin(Math.min(verticalFov, horizontalFov));
+        controls.minDistance = Math.max(1.15, fitDistance * 0.5);
+        controls.maxDistance = fitDistance * 2.5;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height);
+        if (previousFit) {
+          camera.position.multiplyScalar(fitDistance / previousFit);
+          controls.update();
+          render();
+        } else reset();
+      };
+
+      controls.addEventListener('change', render);
+      const observer = new ResizeObserver(resize);
+      observer.observe(container);
+      resize();
+
+      runViewAction.current = action => {
+        if (action === 'reset') {
+          reset();
+          return;
         }
+        const orbit = new THREE.Spherical().setFromVector3(camera.position);
+        if (action === 'left') orbit.theta -= 0.22;
+        if (action === 'right') orbit.theta += 0.22;
+        if (action === 'up') orbit.phi -= 0.17;
+        if (action === 'down') orbit.phi += 0.17;
+        if (action === 'in') orbit.radius *= 0.82;
+        if (action === 'out') orbit.radius /= 0.82;
+        camera.position.setFromSpherical(orbit);
+        controls.update();
+        render();
+      };
+
+      const onContextLost = (event: Event) => {
+        event.preventDefault();
+        setStatus('error');
+      };
+      const onContextRestored = () => {
+        if (!model) return;
+        render();
+        setStatus('ready');
+      };
+      renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+
+      releaseRenderer = () => {
+        observer.disconnect();
+        controls.dispose();
+        renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+        renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+        renderer.dispose();
+        renderer.forceContextLoss();
+        renderer.domElement.remove();
+      };
+
+      void loadProductModel(modelUrl, format, files, undefined, productId).then(object => {
+        if (disposed) {
+          disposeModel(object);
+          return;
+        }
+        const sphere = new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere());
+        if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) {
+          disposeModel(object);
+          setStatus('error');
+          return;
+        }
+        model = object;
+        const pivot = new THREE.Group();
+        pivot.add(object);
+        object.position.sub(sphere.center);
+        pivot.scale.setScalar(1 / sphere.radius);
+        scene.add(pivot);
+        render();
+        if (staticMode) {
+          setPoster(renderer.domElement.toDataURL());
+          disposeModel(object);
+          model = undefined;
+          releaseRenderer?.();
+          releaseRenderer = undefined;
+        }
+        setStatus('ready');
+      }).catch(() => {
+        if (!disposed) setStatus('error');
       });
-
-      scene.add(wrapper);
-      setIsLoading(false);
-
-      // Posiciona câmera na altura correta (nível central)
-      camera.position.set(1.4, 0.45, 2.4);
-      camera.lookAt(0, 0, 0);
-      controls.target.set(0, 0, 0);
-      controls.update();
-      renderer.render(scene, camera);
-    };
-
-    // 7. Load GLTF / GLB / OBJ
-    if (effectiveFormat === 'glb' || effectiveFormat === 'gltf') {
-      const loader = new GLTFLoader();
-      loader.load(
-        resolvedUrl,
-        (gltf) => {
-          handleLoadedObject(gltf.scene);
-        },
-        undefined,
-        () => {
-          if (isDisposed) return;
-          setIsLoading(false);
-          setErrorMsg('Falha ao carregar modelo 3D');
-        }
-      );
-    } else if (effectiveFormat === 'obj') {
-      const loader = new OBJLoader();
-      loader.load(
-        resolvedUrl,
-        (obj) => {
-          handleLoadedObject(obj);
-        },
-        undefined,
-        () => {
-          if (isDisposed) return;
-          setIsLoading(false);
-          setErrorMsg('Falha ao carregar malha OBJ');
-        }
-      );
-    } else if (effectiveFormat === 'fbx') {
-      const loader = new FBXLoader();
-      loader.load(
-        resolvedUrl,
-        (fbx) => {
-          handleLoadedObject(fbx);
-        },
-        undefined,
-        () => {
-          if (isDisposed) return;
-          setIsLoading(false);
-          setErrorMsg('Falha ao carregar modelo FBX');
-        }
-      );
     }
 
-    // 8. Renderização estática sob demanda (sem animação contínua girando)
-    controls.addEventListener('change', () => {
-      if (!isDisposed && sceneRef.current && cameraRef.current && rendererRef.current) {
-        rendererRef.current.render(sceneRef.current, cameraRef.current);
-      }
-    });
+    const visibility = staticMode && typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver((entries, observer) => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        start();
+      })
+      : null;
+    if (visibility) visibility.observe(container);
+    else start();
 
-    // 9. Resize Observer para acompanhar o tamanho do card responsivo
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const { width: newWidth, height: newHeight } = entry.contentRect;
-        if (newWidth > 0 && newHeight > 0 && cameraRef.current && rendererRef.current) {
-          cameraRef.current.aspect = newWidth / newHeight;
-          cameraRef.current.updateProjectionMatrix();
-          rendererRef.current.setSize(newWidth, newHeight);
-        }
-      }
-    });
-    resizeObserver.observe(container);
-
-    // Cleanup
     return () => {
-      isDisposed = true;
-      resizeObserver.disconnect();
-
-      if (animFrameIdRef.current) {
-        cancelAnimationFrame(animFrameIdRef.current);
-      }
-      if (controlsRef.current) {
-        controlsRef.current.dispose();
-      }
-      if (rendererRef.current) {
-        rendererRef.current.dispose();
-      }
-      if (sceneRef.current) {
-        sceneRef.current.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const mesh = child as THREE.Mesh;
-            mesh.geometry?.dispose();
-            if (Array.isArray(mesh.material)) {
-              mesh.material.forEach((m) => m.dispose());
-            } else if (mesh.material) {
-              mesh.material.dispose();
-            }
-          }
-        });
-      }
-      while (container.firstChild) {
-        container.removeChild(container.firstChild);
-      }
+      disposed = true;
+      visibility?.disconnect();
+      runViewAction.current = null;
+      if (model) disposeModel(model);
+      releaseRenderer?.();
     };
-  }, [resolvedUrl, effectiveFormat, isRenderable]);
+  }, [modelUrl, format, files, productId, staticMode]);
+
+  function handleKey(event: KeyboardEvent<HTMLDivElement>) {
+    const actions: Record<string, ViewAction> = {
+      ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
+      '+': 'in', '=': 'in', '-': 'out', Home: 'reset',
+    };
+    const action = actions[event.key];
+    if (!action || status !== 'ready' || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    runViewAction.current?.(action);
+  }
+
+  const controls = [
+    { action: 'out', label: 'Afastar', Icon: TbMinus },
+    { action: 'in', label: 'Aproximar', Icon: TbPlus },
+    { action: 'reset', label: 'Restaurar vista', Icon: TbRotate2 },
+  ] as const;
 
   return (
-    <div
-      className={`relative w-full h-full flex items-center justify-center select-none overflow-hidden ${className}`}
-      onClick={(e) => {
-        // Evita abrir a página do produto ao clicar ou arrastar no canvas 3D
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      onMouseDown={(e) => e.stopPropagation()}
-      onTouchStart={(e) => e.stopPropagation()}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
-      {/* Container Three.js */}
-      <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
-
-      {/* Loading Overlay */}
-      {isLoading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/40 backdrop-blur-xs text-white z-10 pointer-events-none">
-          <Loader2 className="w-6 h-6 animate-spin text-[#00a2ff] mb-1.5" />
-          <span className="text-[10px] font-bold text-zinc-300">Carregando 3D...</span>
+    <div className={`absolute inset-0 isolate overflow-hidden bg-[radial-gradient(ellipse_at_48%_44%,#f8fafc,#e0e7f0)] dark:bg-[radial-gradient(ellipse_at_48%_44%,#30394e,#101522)] ${staticMode ? 'pointer-events-none' : 'z-10'}`}>
+      <div
+        ref={containerRef}
+        role={staticMode ? undefined : 'group'}
+        aria-label={staticMode ? undefined : 'Modelo 3D. Use as setas para girar e mais ou menos para ajustar o zoom.'}
+        tabIndex={staticMode || status !== 'ready' ? undefined : 0}
+        onKeyDown={staticMode ? undefined : handleKey}
+        className={`absolute inset-0 outline-offset-[-3px] ${status === 'error' ? 'invisible' : ''} ${!staticMode ? 'cursor-grab active:cursor-grabbing' : ''}`}
+      />
+      {poster && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={poster} alt="" className="absolute inset-0 size-full object-contain" />
+      )}
+      {staticMode && status === 'loading' && <div className="absolute inset-0 grid place-items-center">{fallback}</div>}
+      {status === 'loading' && !staticMode && (
+        <div role="status" className="pointer-events-none absolute inset-0 grid place-content-center justify-items-center gap-2 bg-slate-50/65 text-xs font-medium text-slate-700 dark:bg-slate-950/35 dark:text-slate-200">
+          <TbLoader2 aria-hidden="true" className="size-5 animate-spin" />
+          Carregando modelo 3D…
         </div>
       )}
-
-      {/* Erro */}
-      {errorMsg && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 p-3 text-center text-white z-10">
-          <AlertCircle className="w-6 h-6 text-amber-400 mb-1" />
-          <span className="text-[10px] text-zinc-300">{errorMsg}</span>
+      {status === 'error' && (
+        <div className="absolute inset-0 grid place-items-center">
+          {fallback}
+          {!staticMode && (
+            <p role="status" className="absolute inset-x-2 bottom-2 flex items-center justify-center gap-1 rounded-md bg-slate-950/85 px-2 py-1 text-center text-xs text-white">
+              <TbAlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
+              Prévia 3D indisponível
+            </p>
+          )}
         </div>
       )}
-
-      {/* Badge limpo e estático */}
-      {!isLoading && !errorMsg && (
-        <div className="absolute bottom-2 left-2 z-10 pointer-events-none flex items-center gap-1 rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-300 backdrop-blur-xs border border-white/10">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#00a2ff]" />
-          <span>3D Interativo</span>
+      {status === 'ready' && !staticMode && (
+        <div role="group" aria-label="Controles 3D" className="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-center">
+          <div className="pointer-events-auto flex divide-x divide-slate-300/60 rounded-lg border border-slate-300/65 bg-white/90 text-slate-800 shadow-sm backdrop-blur dark:divide-slate-600 dark:border-slate-600 dark:bg-slate-900/90 dark:text-slate-100">
+            {controls.map(({ action, label, Icon }) => (
+              <button key={action} type="button" title={label} aria-label={label} onClick={() => runViewAction.current?.(action)} className="grid size-8 place-items-center first:rounded-l-lg last:rounded-r-lg hover:bg-slate-200 focus-visible:z-10 dark:hover:bg-slate-700">
+                <Icon aria-hidden="true" className="size-4" />
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>

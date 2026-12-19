@@ -2,16 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import {
-  User,
-  ChevronDown,
-  Package,
-  Heart,
-  Crown,
-  LogOut,
-  MessageSquare,
-  HelpCircle,
-} from 'lucide-react';
+import { TbUser, TbChevronDown, TbPackage, TbHeart, TbCrown, TbLogout2, TbMessage, TbHelpCircle, TbHeartHandshake } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import { resolveFileUrl } from '@/lib/api';
 import { openJivoChat } from '@/lib/jivo';
@@ -86,7 +77,7 @@ export function NavbarUserMenu() {
                 : 'Comprador'}
           </span>
         </div>
-        <ChevronDown className="w-3 h-3 text-slate-400 hidden lg:block" />
+        <TbChevronDown className="w-3 h-3 text-slate-400 hidden lg:block" />
       </button>
 
       {/* Menu Suspenso */}
@@ -106,7 +97,7 @@ export function NavbarUserMenu() {
             onClick={() => setIsOpen(false)}
             className="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-zinc-800/70 transition-colors"
           >
-            <User className="w-4 h-4 text-indigo-500" />
+            <TbUser className="w-4 h-4 text-indigo-500" />
             <span>Meu Perfil</span>
           </Link>
 
@@ -115,8 +106,17 @@ export function NavbarUserMenu() {
             onClick={() => setIsOpen(false)}
             className="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-zinc-800/70 transition-colors"
           >
-            <Package className="w-4 h-4 text-blue-500" />
+            <TbPackage className="w-4 h-4 text-blue-500" />
             <span>Meus Pedidos</span>
+          </Link>
+
+          <Link
+            href="/parcerias"
+            onClick={() => setIsOpen(false)}
+            className="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-zinc-800/70 transition-colors"
+          >
+            <TbHeartHandshake className="w-4 h-4 text-indigo-500" />
+            <span>Parcerias</span>
           </Link>
 
           {/* Central de Ajuda e Suporte via Jivo */}
@@ -125,7 +125,7 @@ export function NavbarUserMenu() {
             onClick={() => setIsOpen(false)}
             className="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 hover:bg-slate-100 dark:hover:bg-zinc-800/70 transition-colors"
           >
-            <HelpCircle className="w-4 h-4 text-indigo-500" />
+            <TbHelpCircle className="w-4 h-4 text-indigo-500" />
             <span>Central de Ajuda (FAQ)</span>
           </Link>
 
@@ -137,7 +137,7 @@ export function NavbarUserMenu() {
             }}
             className="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer text-left"
           >
-            <MessageSquare className="w-4 h-4 text-emerald-500" />
+            <TbMessage className="w-4 h-4 text-emerald-500" />
             <span>Suporte via Chat (Jivo)</span>
           </button>
 
@@ -148,7 +148,7 @@ export function NavbarUserMenu() {
               onClick={() => setIsOpen(false)}
               className="w-full px-3 py-2 rounded-xl text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-2 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
             >
-              <Crown className="w-4 h-4" />
+              <TbCrown className="w-4 h-4" />
               <span>Editar Hero Page (Master)</span>
             </Link>
           )}
@@ -162,7 +162,7 @@ export function NavbarUserMenu() {
               }}
               className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 transition-colors cursor-pointer text-left"
             >
-              <LogOut className="w-4 h-4" />
+              <TbLogout2 className="w-4 h-4" />
               <span>Encerrar Sessão</span>
             </button>
           </div>

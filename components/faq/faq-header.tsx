@@ -2,13 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import {
-  MessageSquare,
-  ShoppingBag,
-  HelpCircle,
-  Search,
-  X,
-} from 'lucide-react';
+import { NavbarBrand } from '@/components/navbar/navbar-brand';
+import { TbMessage, TbShoppingBag, TbHelpCircle, TbSearch, TbX } from 'react-icons/tb';
 import { openJivoChat } from '@/lib/jivo';
 
 interface FaqHeaderProps {
@@ -28,16 +23,7 @@ export function FaqHeader({
       <header className="w-full bg-[#0b0d13] border-b border-[#1c1f2a] sticky top-0 z-40 px-4 sm:px-8 py-3">
         <div className="max-w-[1400px] mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <Link href="/client/home" className="flex items-center gap-2.5 group">
-              <div className="flex flex-col">
-                <span className="font-extrabold text-sm tracking-tight text-white group-hover:text-blue-400 transition-colors leading-tight">
-                  Blox Tradder
-                </span>
-                <span className="text-[10px] text-zinc-400 font-medium">
-                  Central de Ajuda & FAQ
-                </span>
-              </div>
-            </Link>
+            <NavbarBrand appearance="dark" />
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
@@ -46,7 +32,7 @@ export function FaqHeader({
               className="h-9 px-4 rounded-xl bg-[#0070f3] hover:bg-[#0060df] text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-blue-600/25 transition-all active:scale-95 cursor-pointer"
               title="Abrir o chat do JivoChat"
             >
-              <MessageSquare className="w-4 h-4" />
+              <TbMessage className="w-4 h-4" />
               <span>Falar no Chat</span>
             </button>
 
@@ -54,7 +40,7 @@ export function FaqHeader({
               href="/client/home"
               className="h-9 px-3.5 rounded-xl bg-[#141620] hover:bg-[#1f2230] border border-zinc-800 text-zinc-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
-              <ShoppingBag className="w-3.5 h-3.5" />
+              <TbShoppingBag className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Marketplace</span>
             </Link>
           </div>
@@ -77,7 +63,7 @@ export function FaqHeader({
 
           <div className="pt-2 max-w-xl mx-auto">
             <div className="relative flex items-center w-full h-12 px-4 rounded-2xl bg-[#12141c] border border-zinc-800 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 shadow-xl transition-all">
-              <Search className="w-4 h-4 text-zinc-500 shrink-0 mr-3" />
+              <TbSearch className="w-4 h-4 text-zinc-500 shrink-0 mr-3" />
               <input
                 type="text"
                 placeholder="Busque por palavras-chave: cartao, pix, download, seguranca, reembolso..."
@@ -91,7 +77,7 @@ export function FaqHeader({
                   className="p-1 rounded-md text-zinc-500 hover:text-white transition-colors cursor-pointer"
                   title="Limpar busca"
                 >
-                  <X className="w-4 h-4" />
+                  <TbX className="w-4 h-4" />
                 </button>
               )}
             </div>

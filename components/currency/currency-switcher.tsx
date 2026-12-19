@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ArrowLeftRight, DollarSign, Calculator } from 'lucide-react';
+import { TbArrowsLeftRight, TbCurrencyDollar, TbCalculator } from 'react-icons/tb';
 import { useCurrency } from '@/context/currency-context';
 
 

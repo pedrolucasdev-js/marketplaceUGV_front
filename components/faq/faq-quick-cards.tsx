@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Headphones, MessageSquare, Zap, ArrowRight, Sparkles } from 'lucide-react';
+import { TbHeadphones, TbMessage, TbBolt, TbArrowRight, TbPalette } from 'react-icons/tb';
 import { openJivoChat } from '@/lib/jivo';
 import { FaqCategory } from './types';
 
@@ -18,7 +18,7 @@ export function FaqQuickCards({ onSelectCategory }: FaqQuickCardsProps) {
           <div className="absolute top-0 right-0 w-32 h-32 bg-blue-600/10 rounded-full blur-2xl pointer-events-none" />
           <div className="flex items-center justify-between">
             <div className="w-10 h-10 rounded-xl bg-blue-600/15 border border-blue-500/30 text-blue-400 flex items-center justify-center">
-              <Headphones className="w-5 h-5" />
+              <TbHeadphones className="w-5 h-5" />
             </div>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[10px] font-bold">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -37,7 +37,7 @@ export function FaqQuickCards({ onSelectCategory }: FaqQuickCardsProps) {
             onClick={() => openJivoChat()}
             className="w-full py-2.5 px-3 rounded-xl bg-[#0070f3] hover:bg-[#0060df] text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-md shadow-blue-600/20 cursor-pointer"
           >
-            <MessageSquare className="w-3.5 h-3.5" />
+            <TbMessage className="w-3.5 h-3.5" />
             <span>Iniciar Chat com Suporte</span>
           </button>
         </div>
@@ -45,7 +45,7 @@ export function FaqQuickCards({ onSelectCategory }: FaqQuickCardsProps) {
         {/* Card 2: Pagamentos & PIX */}
         <div className="p-5 rounded-2xl bg-[#10131d] border border-zinc-800 hover:border-zinc-700 transition-all shadow-xl space-y-3 group">
           <div className="w-10 h-10 rounded-xl bg-emerald-600/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
-            <Zap className="w-5 h-5" />
+            <TbBolt className="w-5 h-5" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-white group-hover:text-emerald-400 transition-colors">
@@ -60,14 +60,14 @@ export function FaqQuickCards({ onSelectCategory }: FaqQuickCardsProps) {
             className="w-full py-2.5 px-3 rounded-xl bg-[#161824] hover:bg-[#1e2232] border border-zinc-700/80 text-zinc-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <span>Ver Dúvidas de Pagamento</span>
-            <ArrowRight className="w-3.5 h-3.5 text-zinc-400" />
+            <TbArrowRight className="w-3.5 h-3.5 text-zinc-400" />
           </button>
         </div>
 
         {/* Card 3: Criadores UGC */}
         <div className="p-5 rounded-2xl bg-[#10131d] border border-zinc-800 hover:border-zinc-700 transition-all shadow-xl space-y-3 group">
           <div className="w-10 h-10 rounded-xl bg-violet-600/15 border border-violet-500/30 text-violet-400 flex items-center justify-center">
-            <Sparkles className="w-5 h-5" />
+            <TbPalette className="w-5 h-5" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-white group-hover:text-violet-400 transition-colors">
@@ -82,7 +82,7 @@ export function FaqQuickCards({ onSelectCategory }: FaqQuickCardsProps) {
             className="w-full py-2.5 px-3 rounded-xl bg-[#161824] hover:bg-[#1e2232] border border-zinc-700/80 text-zinc-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <span>Dúvidas para Vendedores</span>
-            <ArrowRight className="w-3.5 h-3.5 text-zinc-400" />
+            <TbArrowRight className="w-3.5 h-3.5 text-zinc-400" />
           </button>
         </div>
       </div>

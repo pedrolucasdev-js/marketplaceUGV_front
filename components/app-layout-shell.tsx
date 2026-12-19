@@ -1,46 +1,28 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
-import {
-  ShieldAlert,
-  ShoppingBag,
-  Lock,
-  LogIn,
-  UserPlus,
-  ArrowRight,
-  Sparkles,
-  Gamepad2,
-  UserCheck,
-} from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { TbShieldExclamation, TbShoppingBag, TbLock, TbLogin2, TbUserPlus, TbArrowRight, TbDeviceGamepad2, TbUserCheck } from 'react-icons/tb';
 import { SidebarProvider, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar';
+import { ChatInboxLink } from '@/components/seller/chat/chat-inbox-link';
 import { AppSidebar } from '@/components/app-sidebar';
 import { useAuth } from '@/context/auth-context';
+import { canAccessPrivateRoute } from '@/lib/private-routes';
 
 export function AppLayoutShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { user, isAuthenticated, isLoading } = useAuth();
 
   // Definições de rotas protegidas e regras de autorização
   const isAdminRoute = pathname.startsWith('/admin');
   const isProtectedClientRoute =
+    pathname === '/parcerias' ||
+    pathname.startsWith('/client/mensagens') ||
     pathname.startsWith('/client/pedidos') ||
     pathname.startsWith('/client/perfil') ||
+    pathname.startsWith('/client/favoritos') ||
     pathname.startsWith('/client/carrinho');
-  const isAuthRoute = pathname.startsWith('/auth/login') || pathname.startsWith('/auth/register');
-
-  // Redireciona usuários já autenticados que acessam páginas de login/registro
-  useEffect(() => {
-    if (!isLoading && isAuthenticated && user && isAuthRoute) {
-      if (user.role === 'creator' || user.role === 'admin') {
-        router.replace('/admin/dashboard');
-      } else {
-        router.replace('/client/home');
-      }
-    }
-  }, [isLoading, isAuthenticated, user, isAuthRoute, router]);
 
   // Se estiver carregando os dados de autenticação em uma rota restrita
   if (isLoading && (isAdminRoute || isProtectedClientRoute)) {
@@ -63,12 +45,12 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
         <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-6 bg-mesh-pattern text-center relative overflow-hidden">
           <div className="glass-card max-w-md w-full p-8 rounded-3xl border border-red-200 shadow-xl space-y-6 z-10 animate-in zoom-in-95 duration-200">
             <div className="w-16 h-16 rounded-2xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center mx-auto shadow-sm">
-              <Lock className="w-8 h-8" />
+              <TbLock className="w-8 h-8" />
             </div>
 
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-100 text-red-700 text-xs font-bold uppercase tracking-wider">
-                <ShieldAlert className="w-3.5 h-3.5" />
+                <TbShieldExclamation className="w-3.5 h-3.5" />
                 <span>Autenticação Obrigatória</span>
               </div>
               <h2 className="text-2xl font-black text-slate-900">Área para Criadores UGC</h2>
@@ -83,7 +65,7 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
                 href={`/auth/login?redirect=${encodeURIComponent(pathname)}`}
                 className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-md shadow-indigo-600/20 cursor-pointer"
               >
-                <LogIn className="w-4 h-4" />
+                <TbLogin2 className="w-4 h-4" />
                 <span>Fazer Login como Criador UGC</span>
               </Link>
 
@@ -91,7 +73,7 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
                 href="/client/home"
                 className="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-all flex items-center justify-center gap-2"
               >
-                <ShoppingBag className="w-4 h-4 text-slate-500" />
+                <TbShoppingBag className="w-4 h-4 text-slate-500" />
                 <span>Voltar para o Catálogo Público</span>
               </Link>
             </div>
@@ -106,12 +88,12 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
         <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-6 bg-mesh-pattern text-center relative overflow-hidden">
           <div className="glass-card max-w-md w-full p-8 rounded-3xl border border-amber-200 shadow-xl space-y-6 z-10 animate-in zoom-in-95 duration-200">
             <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto shadow-sm">
-              <Lock className="w-8 h-8" />
+              <TbLock className="w-8 h-8" />
             </div>
 
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold uppercase tracking-wider">
-                <ShieldAlert className="w-3.5 h-3.5" />
+                <TbShieldExclamation className="w-3.5 h-3.5" />
                 <span>Acesso Negado: Perfil Comprador</span>
               </div>
               <h2 className="text-2xl font-black text-slate-900">Sem Permissão de Criador</h2>
@@ -132,7 +114,7 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
                 href="/client/home"
                 className="w-full py-3 px-4 rounded-xl bg-[#00a2ff] hover:bg-[#008fe6] text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-md shadow-[#00a2ff]/20 cursor-pointer"
               >
-                <ShoppingBag className="w-4 h-4" />
+                <TbShoppingBag className="w-4 h-4" />
                 <span>Ir para o Marketplace de Produtos</span>
               </Link>
 
@@ -148,16 +130,27 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
       );
     }
 
+    if (!canAccessPrivateRoute(pathname, user)) {
+      return (
+        <div className="mx-auto max-w-lg space-y-3 p-8 text-center">
+          <TbLock aria-hidden="true" className="mx-auto size-6 text-muted-foreground" />
+          <h1 className="text-xl font-bold">Acesso restrito</h1>
+          <Link href="/admin/dashboard" className="text-sm font-semibold text-indigo-600">Voltar ao painel</Link>
+        </div>
+      );
+    }
+
     // Caso C: Autenticado como Criador UGC (creator) ou Administrador (admin)
     return (
-      <SidebarProvider>
+      <SidebarProvider style={{ "--sidebar-width": "17.5rem" } as React.CSSProperties}>
         <AppSidebar />
-        <SidebarInset className="bg-slate-50 flex flex-col flex-1 min-w-0 min-h-screen overflow-x-hidden text-slate-900">
-          <div className="md:hidden flex items-center gap-2 p-3 border-b border-slate-200 bg-white/90 backdrop-blur-md sticky top-0 z-40">
+        <SidebarInset className="bg-background flex flex-col flex-1 min-w-0 min-h-screen overflow-x-hidden text-foreground">
+          <div className="md:hidden flex items-center gap-2 p-3 border-b border-sidebar-border bg-sidebar/90 backdrop-blur-md sticky top-0 z-40">
             <SidebarTrigger />
-            <span className="text-xs font-semibold text-slate-800">
+            <span className="text-xs font-semibold text-sidebar-foreground">
               {user.role === 'creator' ? 'Painel Criador UGC' : 'Painel Administrativo'}
             </span>
+            <div className="ml-auto"><ChatInboxLink seller /></div>
           </div>
           <div className="flex-1 w-full">{children}</div>
         </SidebarInset>
@@ -174,18 +167,17 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
       <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col items-center justify-center p-6 bg-mesh-pattern text-center relative overflow-hidden">
         <div className="glass-card max-w-md w-full p-8 rounded-3xl border border-slate-200 shadow-xl space-y-6 z-10 animate-in zoom-in-95 duration-200">
           <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center mx-auto shadow-sm">
-            <Lock className="w-8 h-8" />
+            <TbLock className="w-8 h-8" />
           </div>
 
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-100 text-indigo-700 text-xs font-bold uppercase tracking-wider">
-              <UserCheck className="w-3.5 h-3.5" />
+              <TbUserCheck className="w-3.5 h-3.5" />
               <span>Login Necessário</span>
             </div>
             <h2 className="text-2xl font-black text-slate-900">Acesse sua Conta</h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Para visualizar seus pedidos, carrinho de compras, itens favoritos ou perfil,
-              você precisa estar conectado na plataforma.
+              Entre na sua conta para acessar esta página.
             </p>
           </div>
 
@@ -194,7 +186,7 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
               href={`/auth/login?redirect=${encodeURIComponent(pathname)}`}
               className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-md shadow-indigo-600/20 cursor-pointer"
             >
-              <LogIn className="w-4 h-4" />
+              <TbLogin2 className="w-4 h-4" />
               <span>Fazer Login</span>
             </Link>
 
@@ -202,7 +194,7 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
               href="/auth/register"
               className="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-all flex items-center justify-center gap-2"
             >
-              <UserPlus className="w-4 h-4 text-slate-500" />
+              <TbUserPlus className="w-4 h-4 text-slate-500" />
               <span>Criar Conta Gratuita</span>
             </Link>
 

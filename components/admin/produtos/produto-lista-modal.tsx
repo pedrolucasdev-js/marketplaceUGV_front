@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { Boxes, X, Search, Loader2, Image as ImageIcon, Trash2 } from 'lucide-react';
-import { Product, resolveFileUrl } from '@/lib/api';
+import { TbBoxMultiple, TbX, TbSearch, TbLoader2, TbPhoto as ImageIcon, TbTrash } from 'react-icons/tb';
+import { Product, resolveFileUrl, categoryLabel } from '@/lib/api';
 import { formatBRL } from '@/lib/currency';
 
 interface ProdutoListaModalProps {
@@ -30,16 +30,16 @@ export function ProdutoListaModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="max-w-3xl w-full max-h-[85vh] rounded-3xl border border-slate-200 bg-white flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 text-slate-900">
+      <div className="max-w-3xl w-full max-h-[85vh] rounded-xl border border-border bg-white flex flex-col shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 text-foreground">
         {/* Topo do Pop-up */}
-        <div className="p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div className="p-5 border-b border-border flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-violet-50 border border-violet-200 flex items-center justify-center text-violet-600">
-              <Boxes className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-lg bg-violet-50 border border-violet-200 flex items-center justify-center text-violet-600">
+              <TbBoxMultiple className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">Produtos Cadastrados no Banco</h3>
-              <p className="text-xs text-slate-500">
+              <h3 className="text-base font-semibold text-foreground">Meus produtos cadastrados</h3>
+              <p className="text-xs text-muted-foreground">
                 Selecione um produto da lista abaixo para carregar todos os dados no formulário.
               </p>
             </div>
@@ -48,22 +48,22 @@ export function ProdutoListaModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <TbX className="w-5 h-5" />
           </button>
         </div>
 
         {/* Campo de Busca Rápida dentro do Pop-up */}
-        <div className="p-4 border-b border-slate-100 bg-slate-50/50 shrink-0">
+        <div className="p-4 border-b border-border bg-muted/50 shrink-0">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <TbSearch className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
               placeholder="Filtrar por código, título ou categoria..."
-              className="w-full pl-9 pr-4 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500"
+              className="w-full pl-9 pr-4 py-2 rounded-lg bg-card border border-border text-xs sm:text-sm text-foreground placeholder-slate-400 focus:outline-none focus:border-ring"
             />
           </div>
         </div>
@@ -71,12 +71,12 @@ export function ProdutoListaModal({
         {/* Conteúdo com a Lista de Produtos */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {isLoading ? (
-            <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
-              <Loader2 className="w-7 h-7 animate-spin text-indigo-600" />
+            <div className="py-12 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+              <TbLoader2 className="w-7 h-7 animate-spin text-indigo-600" />
               <span className="text-xs font-semibold">Consultando banco de dados...</span>
             </div>
           ) : filteredProducts.length === 0 ? (
-            <div className="py-12 text-center text-slate-400 text-xs">
+            <div className="py-12 text-center text-muted-foreground text-xs">
               Nenhum produto cadastrado corresponde ao filtro digitado.
             </div>
           ) : (
@@ -84,11 +84,11 @@ export function ProdutoListaModal({
               <div
                 key={p.item_id}
                 onClick={() => onSelectProduct(p)}
-                className="p-3 rounded-xl bg-slate-50/70 hover:bg-slate-100/90 border border-slate-200 flex items-center justify-between gap-3 cursor-pointer transition-all group shadow-xs"
+                className="p-3 rounded-xl bg-muted/70 hover:bg-muted/90 border border-border flex items-center justify-between gap-3 cursor-pointer transition-all group shadow-xs"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   {/* Miniatura */}
-                  <div className="w-12 h-12 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-lg bg-card border border-border overflow-hidden shrink-0 flex items-center justify-center">
                     {p.thumbnail_url || p.image_front_url ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -97,23 +97,23 @@ export function ProdutoListaModal({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <ImageIcon className="w-5 h-5 text-slate-400" />
+                      <ImageIcon className="w-5 h-5 text-muted-foreground" />
                     )}
                   </div>
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-violet-700 bg-violet-50 px-1.5 py-0.5 rounded border border-violet-200">
+                      <span className="text-xs font-mono font-semibold text-violet-700 bg-violet-50 px-1.5 py-0.5 rounded border border-violet-200">
                         #{p.item_id}
                       </span>
-                      <span className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 truncate transition-colors">
+                      <span className="text-sm font-semibold text-foreground group-hover:text-indigo-600 truncate transition-colors">
                         {p.title}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                      <span>{p.category?.name || p.asset_type}</span>
+                    <div className="text-[11px] text-muted-foreground flex items-center gap-2 mt-0.5">
+                      <span>{categoryLabel(p.category) || p.asset_type}</span>
                       <span>•</span>
-                      <span className="text-emerald-600 font-bold">
+                      <span className="text-emerald-600 font-semibold">
                         {formatBRL(p.price)}
                       </span>
                     </div>
@@ -124,10 +124,10 @@ export function ProdutoListaModal({
                   <button
                     type="button"
                     onClick={(e) => onDeleteProduct(e, p)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all cursor-pointer"
+                    className="p-1.5 rounded-lg text-muted-foreground hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-all cursor-pointer"
                     title="Excluir Produto"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <TbTrash className="w-4 h-4" />
                   </button>
 
                   <button
@@ -136,7 +136,7 @@ export function ProdutoListaModal({
                       e.stopPropagation();
                       onSelectProduct(p);
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 hover:text-white text-indigo-700 border border-indigo-200 text-xs font-semibold transition-all cursor-pointer shadow-xs"
+                    className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-primary hover:text-white text-indigo-700 border border-indigo-200 text-xs font-semibold transition-all cursor-pointer shadow-xs"
                   >
                     Carregar
                   </button>
@@ -147,12 +147,12 @@ export function ProdutoListaModal({
         </div>
 
         {/* Rodapé do Pop-up */}
-        <div className="p-4 border-t border-slate-100 bg-slate-50 flex items-center justify-between text-xs text-slate-500 shrink-0">
+        <div className="p-4 border-t border-border bg-muted/50 flex items-center justify-between text-xs text-muted-foreground shrink-0">
           <span>{filteredProducts.length} produto(s) listado(s)</span>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer shadow-xs"
+            className="px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted text-foreground text-xs font-medium cursor-pointer shadow-xs"
           >
             Fechar
           </button>

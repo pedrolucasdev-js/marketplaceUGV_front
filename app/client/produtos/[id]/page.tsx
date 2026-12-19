@@ -1,14 +1,10 @@
 'use client';
 
+import { cartStore } from '@/lib/cart-store';
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowLeft,
-  ChevronRight,
-  Loader2,
-  AlertCircle,
-} from 'lucide-react';
+import { TbArrowLeft, TbChevronRight, TbLoader2, TbAlertCircle } from 'react-icons/tb';
 import { Product, getProductById } from '@/lib/api';
 import { ProductGallery } from '@/components/product/product-gallery';
 import { ProductInfo } from '@/components/product/product-info';
@@ -30,7 +26,6 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   const [product, setProduct] = useState<Product | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [cartCount, setCartCount] = useState(0);
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isConverterOpen, setIsConverterOpen] = useState(false);
@@ -70,14 +65,6 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
     fetchProduct();
 
     try {
-      const savedCart = localStorage.getItem('ugc_user_cart');
-      if (savedCart) {
-        const parsed = JSON.parse(savedCart);
-        if (Array.isArray(parsed)) {
-          setCartCount(parsed.reduce((acc, it) => acc + (it.quantity || 1), 0));
-        }
-      }
-
       const savedFavs = localStorage.getItem('ugc_favorites_ids');
       if (savedFavs) {
         setFavoriteIds(JSON.parse(savedFavs));
@@ -105,19 +92,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   const handleAddRelatedToCart = (relProduct: Product, e: React.MouseEvent) => {
     e.preventDefault();
     try {
-      const currentCart = JSON.parse(
-        localStorage.getItem('ugc_user_cart') || '[]'
-      );
-      const existing = currentCart.findIndex(
-        (it: { product: { item_id: number } }) => it.product.item_id === relProduct.item_id
-      );
-      if (existing >= 0) {
-        currentCart[existing].quantity += 1;
-      } else {
-        currentCart.push({ product: relProduct, quantity: 1 });
-      }
-      localStorage.setItem('ugc_user_cart', JSON.stringify(currentCart));
-      setCartCount(currentCart.reduce((acc: number, it: { quantity?: number }) => acc + (it.quantity || 1), 0));
+      cartStore.add(relProduct);
       showToast(`"${relProduct.title}" adicionado ao carrinho!`);
     } catch {
       showToast('Erro ao adicionar ao carrinho.');
@@ -127,7 +102,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-white dark:bg-[#111216] flex flex-col items-center justify-center p-6">
-        <Loader2 className="w-10 h-10 text-[#00a2ff] animate-spin mb-4" />
+        <TbLoader2 className="w-10 h-10 text-[#00a2ff] animate-spin mb-4" />
         <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-300">
           Carregando produto UGC...
         </p>
@@ -139,7 +114,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
     return (
       <div className="min-h-screen bg-white dark:bg-[#111216] flex flex-col items-center justify-center p-6 text-center">
         <div className="w-16 h-16 rounded-full bg-red-50 dark:bg-red-950/40 text-red-500 flex items-center justify-center mb-4">
-          <AlertCircle className="w-8 h-8" />
+          <TbAlertCircle className="w-8 h-8" />
         </div>
         <h2 className="text-xl font-bold text-[#191919] dark:text-white mb-2">
           Produto não encontrado
@@ -151,7 +126,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
           href="/client/produtos_view"
           className="px-5 py-2.5 rounded-xl bg-[#00a2ff] hover:bg-[#008fe6] text-white text-xs font-bold transition-colors flex items-center gap-2"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <TbArrowLeft className="w-4 h-4" />
           <span>Voltar ao Catálogo</span>
         </Link>
       </div>
@@ -181,12 +156,12 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
               href="/client/home"
               className="text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1.5 font-medium transition-colors"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <TbArrowLeft className="w-3.5 h-3.5" />
               <span>Mercado</span>
             </Link>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-700" />
+            <TbChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-700" />
             <span className="capitalize text-slate-500 dark:text-zinc-400">{product.asset_type}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-700" />
+            <TbChevronRight className="w-3.5 h-3.5 text-slate-300 dark:text-zinc-700" />
             <span className="font-semibold text-slate-900 dark:text-white truncate max-w-[240px]">
               {product.title}
             </span>
@@ -216,7 +191,6 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
               onToggleFavorite={() => toggleFavorite(product.item_id)}
               onEditProduct={() => setIsEditModalOpen(true)}
               onShowToast={showToast}
-              onCartUpdated={(count) => setCartCount(count)}
             />
           </div>
         </div>

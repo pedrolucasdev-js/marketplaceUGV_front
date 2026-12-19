@@ -2,46 +2,16 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
+import { AdminPage, AdminPageHeader, adminButton } from '@/components/admin/admin-page';
 import { useRouter } from 'next/navigation';
-import {
-  Boxes,
-  Search,
-  Plus,
-  Edit3,
-  Trash2,
-  CheckCircle2,
-  AlertCircle,
-  Archive,
-  ArrowUpDown,
-  ExternalLink,
-  ChevronRight,
-  Eye,
-  EyeOff,
-  Sparkles,
-  Loader2,
-  Check,
-  X,
-  Copy,
-  DollarSign,
-  PackageCheck,
-  PackageX,
-  Clock,
-  Filter,
-  UploadCloud,
-  FileCode2,
-  Image as ImageIcon,
-  Download,
-  FolderPlus,
-  Layers,
-  Camera,
-} from 'lucide-react';
+import { TbBoxMultiple, TbSearch, TbPlus, TbPencil, TbTrash, TbCircleCheck, TbAlertCircle, TbArchive, TbArrowsSort, TbExternalLink, TbChevronRight, TbEye, TbEyeOff, TbLoader2, TbCheck, TbX, TbCopy, TbCurrencyDollar, TbPackageImport, TbPackageOff, TbClock, TbFilter, TbCloudUpload, TbFileCode2, TbPhoto as ImageIcon, TbDownload, TbFolderPlus, TbStack2, TbCamera } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import {
   Product,
   AssetType,
   ProductStatus,
   Category,
-  getProducts,
+  listMyProducts,
   createProduct,
   updateProduct,
   deleteProduct,
@@ -49,15 +19,17 @@ import {
   uploadImage,
   uploadModel3D,
   resolveFileUrl,
-  getDownload3DUrl,
+  downloadProductFile,
   CreateProductPayload,
   UpdateProductPayload,
+  categoryLabel,
 } from '@/lib/api';
 import { formatBRL } from '@/lib/currency';
 import { generate3DThumbnailBlob, isFormatRenderable3D } from '@/lib/thumbnail-generator';
 import { useConfirmDelete } from '@/components/ui/confirm-delete-modal';
+import { SensitiveValue } from '@/components/hide-values';
 
-export const ASSET_TYPE_LABELS: Record<string, string> = {
+const ASSET_TYPE_LABELS: Record<string, string> = {
   hat: 'Chapéu / Cabeça',
   shirt: 'Camisa / Tronco',
   pants: 'Calça / Pernas',
@@ -75,41 +47,49 @@ const STATUS_CONFIG: Record<
     bg: 'bg-emerald-50',
     text: 'text-emerald-700',
     border: 'border-emerald-200',
-    icon: CheckCircle2,
+    icon: TbCircleCheck,
   },
   draft: {
     label: 'Rascunho (Pausado)',
-    bg: 'bg-slate-100',
-    text: 'text-slate-600',
-    border: 'border-slate-200',
-    icon: Clock,
+    bg: 'bg-muted',
+    text: 'text-muted-foreground',
+    border: 'border-border',
+    icon: TbClock,
   },
   pending_review: {
     label: 'Em Revisão',
     bg: 'bg-amber-50',
     text: 'text-amber-700',
     border: 'border-amber-200',
-    icon: AlertCircle,
+    icon: TbAlertCircle,
   },
   rejected: {
     label: 'Rejeitado / Pendência',
     bg: 'bg-rose-50',
     text: 'text-rose-700',
     border: 'border-rose-200',
-    icon: PackageX,
+    icon: TbPackageOff,
   },
   archived: {
     label: 'Arquivado (Fora)',
     bg: 'bg-purple-50',
     text: 'text-purple-700',
     border: 'border-purple-200',
-    icon: Archive,
+    icon: TbArchive,
   },
+  reserved: { label: 'Reservado para pagamento', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', icon: TbClock },
+  sold: { label: 'Indisponível (Vendido)', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', icon: TbPackageOff },
 };
 
 export default function AdminEstoquePage() {
+  const { user, isAuthenticated, isLoading } = useAuth();
+  if (isLoading || !isAuthenticated || !user?.user_id) return null;
+
+  return <SellerInventory key={user.user_id} />;
+}
+
+function SellerInventory() {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -135,26 +115,30 @@ export default function AdminEstoquePage() {
   };
 
   // Carregar produtos e categorias do backend
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
     setErrorMessage(null);
     try {
       const [resProd, resCat] = await Promise.all([
-        getProducts({ limit: 100 }),
+        listMyProducts({ signal }),
         getCategories(),
       ]);
-      setProducts(resProd.data.products || []);
+      if (signal?.aborted) return;
+      setProducts(resProd);
       setCategories(resCat.data || []);
     } catch (err: unknown) {
+      if (signal?.aborted) return;
       const error = err as { message?: string };
       setErrorMessage(error.message || 'Erro ao carregar estoque do banco de dados.');
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted) setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
   }, [loadData]);
 
   // Alternar disponibilidade (publicado / rascunho) com 1 clique
@@ -188,11 +172,11 @@ export default function AdminEstoquePage() {
       itemType: 'Produto',
       itemDetails: (
         <div className="flex items-center gap-2 mt-1">
-          <span className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-slate-700 dark:text-zinc-300 font-bold">
+          <span className="font-mono text-xs bg-muted dark:bg-zinc-800 px-1.5 py-0.5 rounded text-foreground dark:text-zinc-300 font-semibold">
             Código: #{product.item_id}
           </span>
-          <span className="text-xs text-slate-400">•</span>
-          <span className="text-xs text-emerald-600 font-bold">
+          <span className="text-xs text-muted-foreground">•</span>
+          <span className="text-xs text-emerald-600 font-semibold">
             {formatBRL(product.price)}
           </span>
         </div>
@@ -257,93 +241,50 @@ export default function AdminEstoquePage() {
   }, [products]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans antialiased">
+    <div className="text-foreground">
       {/* Toast Flutuante */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
-          <div className="px-4 py-2.5 rounded-xl bg-white border border-indigo-200 text-indigo-900 text-xs font-semibold shadow-xl flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-600" />
+          <div className="px-4 py-2.5 rounded-lg bg-white border border-indigo-200 text-indigo-900 text-xs font-semibold shadow-xl flex items-center gap-2">
+            <TbCheck className="w-4 h-4 text-emerald-600" />
             <span>{toastMessage}</span>
           </div>
         </div>
       )}
 
-      {/* Header Superior */}
-      <header className="border-b border-slate-200 bg-white/90 backdrop-blur-md sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-600/20">
-              <Boxes className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-900 tracking-tight">Gestão de Estoque</span>
-              </div>
-              <div className="flex items-center gap-1 text-[11px] text-slate-500">
-                <Link href="/admin/dashboard" className="hover:text-slate-900 transition-colors">
-                  Dashboard
-                </Link>
-                <ChevronRight className="w-3 h-3 text-slate-400" />
-                <span className="text-indigo-600 font-medium">Controle de Produtos & Modelos 3D</span>
-              </div>
-            </div>
-          </div>
+      <AdminPage>
+        <AdminPageHeader
+          title="Estoque"
+          description="Gerencie seus produtos, anexe arquivos 3D (.glb, .gltf, .obj, .fbx, .zip) para download após a compra, ajuste preços e controle a visibilidade no mercado."
+          actions={
+            <>
+              <Link href="/admin/categorias" className={adminButton.secondary}>
+                <TbFolderPlus aria-hidden="true" className="size-3.5" />
+                Categorias
+              </Link>
+              <Link href="/client/home" target="_blank" className={adminButton.secondary} title="Abrir loja pública">
+                <TbExternalLink aria-hidden="true" className="size-3.5" />
+                Ver loja
+              </Link>
+              <Link href="/admin/produtos" className={adminButton.primary}>
+                <TbPlus aria-hidden="true" className="size-3.5" />
+                Cadastrar produto
+              </Link>
+            </>
+          }
+        />
 
-          <div className="flex items-center gap-3">
-            <Link
-              href="/admin/categorias"
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition-colors shadow-xs"
-            >
-              <FolderPlus className="w-4 h-4 text-indigo-600" />
-              <span className="hidden sm:inline">Categorias</span>
-            </Link>
-
-            <Link
-              href="/client/home"
-              target="_blank"
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 flex items-center gap-1.5 transition-colors shadow-xs"
-              title="Abrir Loja Pública do Catálogo"
-            >
-              <ExternalLink className="w-4 h-4 text-slate-500" />
-              <span className="hidden sm:inline">Ver Loja</span>
-            </Link>
-
-            <Link
-              href="/admin/produtos"
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm flex items-center gap-2 transition-all cursor-pointer active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tela de Cadastro & Edição</span>
-            </Link>
-          </div>
-        </div>
-      </header>
-      {/* Conteúdo Principal */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-
-
-        <div className="rounded-3xl p-6 sm:p-8 border border-indigo-100 bg-gradient-to-r from-indigo-50/70 via-white to-purple-50/40 shadow-xs relative overflow-hidden">
-          <div className="relative z-10 max-w-2xl space-y-2">
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Estoque Geral & Modelos 3D para Download
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Gerencie seus produtos, anexe arquivos 3D digitais (.glb, .gltf, .obj, .fbx, .zip)
-              para os compradores baixarem após a compra, ajuste preços e controle a visibilidade no Mercado.
-            </p>
-          </div>
-        </div>
 
         {/* Alerta de Erro de Conexão */}
         {errorMessage && (
-          <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between">
+          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+              <TbAlertCircle className="w-4 h-4 shrink-0 text-red-600" />
               <span>{errorMessage}</span>
             </div>
             <button
-              onClick={loadData}
-              className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 font-bold cursor-pointer transition-colors"
+              onClick={() => void loadData()}
+              className="px-3 py-1 rounded-lg bg-red-100 hover:bg-red-200 font-semibold cursor-pointer transition-colors"
             >
               Tentar Novamente
             </button>
@@ -352,76 +293,76 @@ export default function AdminEstoquePage() {
 
         {/* 5 Cards de Métricas */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
-              <Boxes className="w-5 h-5" />
+          <div className="bg-card rounded-xl p-4 border border-border shadow-xs flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+              <TbBoxMultiple className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 font-medium block">Total Itens</span>
-              <span className="text-xl font-black text-slate-900">{metrics.total}</span>
+              <span className="text-[11px] text-muted-foreground font-medium block">Total Itens</span>
+              <span className="text-xl font-semibold text-foreground">{metrics.total}</span>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-5 h-5" />
+          <div className="bg-card rounded-xl p-4 border border-border shadow-xs flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+              <TbCircleCheck className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 font-medium block">Publicados (No Ar)</span>
-              <span className="text-xl font-black text-emerald-600">{metrics.published}</span>
+              <span className="text-[11px] text-muted-foreground font-medium block">Publicados (No Ar)</span>
+              <span className="text-xl font-semibold text-emerald-600">{metrics.published}</span>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 flex items-center justify-center shrink-0">
-              <Clock className="w-5 h-5" />
+          <div className="bg-card rounded-xl p-4 border border-border shadow-xs flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-muted border border-border text-muted-foreground flex items-center justify-center shrink-0">
+              <TbClock className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 font-medium block">Pausados (Rascunho)</span>
-              <span className="text-xl font-black text-slate-700">{metrics.paused}</span>
+              <span className="text-[11px] text-muted-foreground font-medium block">Pausados (Rascunho)</span>
+              <span className="text-xl font-semibold text-foreground">{metrics.paused}</span>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-100 text-cyan-600 flex items-center justify-center shrink-0">
-              <FileCode2 className="w-5 h-5" />
+          <div className="bg-card rounded-xl p-4 border border-border shadow-xs flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-cyan-50 border border-cyan-100 text-cyan-600 flex items-center justify-center shrink-0">
+              <TbFileCode2 className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 font-medium block">Com Modelo 3D</span>
-              <span className="text-xl font-black text-cyan-700">{metrics.with3D}</span>
+              <span className="text-[11px] text-muted-foreground font-medium block">Com Modelo 3D</span>
+              <span className="text-xl font-semibold text-cyan-700">{metrics.with3D}</span>
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex items-center gap-3 col-span-2 lg:col-span-1">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-              <DollarSign className="w-5 h-5" />
+          <div className="bg-card rounded-xl p-4 border border-border shadow-xs flex items-center gap-3 col-span-2 lg:col-span-1">
+            <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+              <TbCurrencyDollar className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] text-slate-500 font-medium block">Valor em Catálogo (R$)</span>
-              <span className="text-xl font-black text-emerald-600">
-                {formatBRL(metrics.totalBRLValue)}
+              <span className="text-[11px] text-muted-foreground font-medium block">Valor em Catálogo (R$)</span>
+              <span className="text-xl font-semibold text-emerald-600">
+                <SensitiveValue>{formatBRL(metrics.totalBRLValue)}</SensitiveValue>
               </span>
             </div>
           </div>
         </div>
 
         {/* Barra de Filtros e Busca */}
-        <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-3">
+        <div className="bg-card rounded-xl p-4 border border-border shadow-xs flex flex-col md:flex-row items-center justify-between gap-3">
           <div className="relative w-full md:max-w-md">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <TbSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
               placeholder="Buscar por título, ID ou descrição..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all"
+              className="w-full bg-muted/50 border border-border rounded-lg pl-10 pr-4 py-2.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-ring focus:bg-card transition-all"
             />
             {search && (
               <button
                 onClick={() => setSearch('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <TbX className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
@@ -429,17 +370,19 @@ export default function AdminEstoquePage() {
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto justify-end">
             {/* Filtro de Status */}
             <div className="flex items-center gap-1.5">
-              <Filter className="w-3.5 h-3.5 text-slate-400" />
+              <TbFilter className="w-3.5 h-3.5 text-muted-foreground" />
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer transition-colors"
+                className="bg-muted/50 border border-border rounded-lg px-3 py-2 text-xs text-foreground focus:outline-none focus:border-ring focus:bg-card cursor-pointer transition-colors"
               >
                 <option value="all">Todos os Status</option>
                 <option value="published">Publicados (Em Estoque)</option>
                 <option value="draft">Rascunhos (Pausados)</option>
                 <option value="pending_review">Em Análise</option>
                 <option value="archived">Arquivados</option>
+                <option value="reserved">Reservados</option>
+                <option value="sold">Vendidos</option>
               </select>
             </div>
 
@@ -447,7 +390,7 @@ export default function AdminEstoquePage() {
             <select
               value={assetTypeFilter}
               onChange={(e) => setAssetTypeFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer transition-colors"
+              className="bg-muted/50 border border-border rounded-lg px-3 py-2 text-xs text-foreground focus:outline-none focus:border-ring focus:bg-card cursor-pointer transition-colors"
             >
               <option value="all">Todas Categorias</option>
               <option value="hat">Chapéus & Cabelos</option>
@@ -462,25 +405,25 @@ export default function AdminEstoquePage() {
 
         {/* Tabela de Estoque */}
         {isLoading ? (
-          <div className="bg-white rounded-2xl p-12 border border-slate-200 shadow-xs flex flex-col items-center justify-center text-slate-500 gap-3">
-            <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+          <div className="bg-card rounded-xl p-12 border border-border shadow-xs flex flex-col items-center justify-center text-muted-foreground gap-3">
+            <TbLoader2 className="w-8 h-8 animate-spin text-indigo-600" />
             <span className="text-xs font-medium">Carregando itens de estoque...</span>
           </div>
         ) : filteredProducts.length === 0 ? (
-          <div className="bg-white rounded-2xl p-12 border border-slate-200 shadow-xs text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
-              <Boxes className="w-7 h-7" />
+          <div className="bg-card rounded-xl p-12 border border-border shadow-xs text-center space-y-3">
+            <div className="w-14 h-14 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
+              <TbBoxMultiple className="w-7 h-7" />
             </div>
-            <h3 className="text-base font-bold text-slate-900">Nenhum item encontrado no estoque</h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+            <h3 className="text-base font-semibold text-foreground">Nenhum item encontrado no estoque</h3>
+            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
               Não encontramos nenhum produto que coincida com a busca ou filtros selecionados.
             </p>
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+          <div className="bg-card rounded-xl border border-border overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 uppercase tracking-wider font-semibold text-[11px]">
+                <thead className="bg-muted/50 text-muted-foreground border-b border-border font-semibold text-[11px]">
                   <tr>
                     <th className="py-3.5 px-4">Item & Miniatura</th>
                     <th className="py-3.5 px-4">Categoria / Tipo</th>
@@ -505,10 +448,10 @@ export default function AdminEstoquePage() {
                     );
 
                     return (
-                      <tr key={product.item_id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={product.item_id} className="hover:bg-muted/80 transition-colors">
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1">
+                            <div className="w-12 h-12 rounded-lg bg-muted border border-border overflow-hidden shrink-0 flex items-center justify-center p-1">
                               {imageSrc ? (
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
@@ -517,14 +460,14 @@ export default function AdminEstoquePage() {
                                   className="w-full h-full object-contain"
                                 />
                               ) : (
-                                <Boxes className="w-6 h-6 text-slate-400" />
+                                <TbBoxMultiple className="w-6 h-6 text-muted-foreground" />
                               )}
                             </div>
                             <div className="min-w-0">
-                              <span className="font-bold text-slate-900 block truncate max-w-xs" title={product.title}>
+                              <span className="font-semibold text-foreground block truncate max-w-xs" title={product.title}>
                                 {product.title}
                               </span>
-                              <span className="text-[10px] text-slate-400 font-mono">
+                              <span className="text-[10px] text-muted-foreground font-mono">
                                 ID: #{product.item_id} • {new Date(product.created_at).toLocaleDateString('pt-BR')}
                               </span>
                             </div>
@@ -532,11 +475,11 @@ export default function AdminEstoquePage() {
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="space-y-0.5">
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 border border-slate-200 text-slate-700">
-                              {product.category?.name || ASSET_TYPE_LABELS[product.asset_type] || product.asset_type}
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-muted border border-border text-foreground">
+                              {categoryLabel(product.category) || ASSET_TYPE_LABELS[product.asset_type] || product.asset_type}
                             </span>
                             {product.category && (
-                              <span className="block text-[10px] text-slate-400 font-mono">
+                              <span className="block text-[10px] text-muted-foreground font-mono">
                                 #{product.category.slug}
                               </span>
                             )}
@@ -545,27 +488,27 @@ export default function AdminEstoquePage() {
                         <td className="py-3.5 px-4">
                           {has3D ? (
                             <div className="inline-flex items-center gap-2">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-bold">
-                                <FileCode2 className="w-3.5 h-3.5" />
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[11px] font-semibold">
+                                <TbFileCode2 className="w-3.5 h-3.5" />
                                 <span>.{product.model_3d_format || 'rbxm'}</span>
                               </span>
-                              <a
-                                href={getDownload3DUrl(product.item_id)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                              <button
+                                type="button"
+                                onClick={() => void downloadProductFile(product.item_id).catch(error =>
+                                  showToast(error instanceof Error ? error.message : 'Não foi possível baixar o modelo.'))}
+                                className="p-1.5 rounded-lg bg-muted hover:bg-slate-200 text-foreground transition-colors"
                                 title={`Baixar modelo 3D (${product.model_3d_filename || 'arquivo.rbxm'})`}
                               >
-                                <Download className="w-3.5 h-3.5" />
-                              </a>
+                                <TbDownload className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-400 italic">Sem arquivo 3D</span>
+                            <span className="text-[11px] text-muted-foreground italic">Sem arquivo 3D</span>
                           )}
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-900">
+                            <span className="font-semibold text-foreground">
                               {formatBRL(product.price)}
                             </span>
                             <button
@@ -573,16 +516,16 @@ export default function AdminEstoquePage() {
                                 setQuickPriceProduct(product);
                                 setNewQuickPrice(String(product.price));
                               }}
-                              className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                              className="p-1 rounded text-muted-foreground hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
                               title="Ajustar Preço Rápido"
                             >
-                              <Edit3 className="w-3 h-3" />
+                              <TbPencil className="w-3 h-3" />
                             </button>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-500">
+                        <td className="py-3.5 px-4 font-mono text-muted-foreground">
                           {product.roblox_asset_id ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[11px] text-slate-700">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-muted border border-border text-[11px] text-foreground">
                               <span>{product.roblox_asset_id}</span>
                             </span>
                           ) : (
@@ -591,7 +534,7 @@ export default function AdminEstoquePage() {
                         </td>
                         <td className="py-3.5 px-4">
                           <span
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border ${statusCfg.bg} ${statusCfg.text} ${statusCfg.border}`}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold border ${statusCfg.bg} ${statusCfg.text} ${statusCfg.border}`}
                           >
                             <StatusIcon className="w-3 h-3" />
                             <span>{statusCfg.label}</span>
@@ -600,9 +543,10 @@ export default function AdminEstoquePage() {
                         <td className="py-3.5 px-4 text-center">
                           <button
                             onClick={() => handleToggleStatus(product)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isPublished
+                            disabled={product.status === 'reserved'}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${isPublished
                               ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200'
+                              : 'bg-muted text-muted-foreground hover:bg-slate-200 border border-border'
                               }`}
                             title={
                               isPublished
@@ -612,12 +556,12 @@ export default function AdminEstoquePage() {
                           >
                             {isPublished ? (
                               <>
-                                <Eye className="w-3.5 h-3.5 text-emerald-600" />
+                                <TbEye className="w-3.5 h-3.5 text-emerald-600" />
                                 <span>No Ar</span>
                               </>
                             ) : (
                               <>
-                                <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+                                <TbEyeOff className="w-3.5 h-3.5 text-muted-foreground" />
                                 <span>Pausado</span>
                               </>
                             )}
@@ -630,15 +574,15 @@ export default function AdminEstoquePage() {
                               className="p-1.5 rounded-lg text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 transition-colors cursor-pointer"
                               title="Alterar na Tela de Cadastro de Produtos"
                             >
-                              <Edit3 className="w-4 h-4" />
+                              <TbPencil className="w-4 h-4" />
                             </Link>
 
                             <button
                               onClick={() => handleDeleteProduct(product)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-muted-foreground hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                               title="Excluir Produto"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <TbTrash className="w-4 h-4" />
                             </button>
                           </div>
                         </td>
@@ -650,35 +594,35 @@ export default function AdminEstoquePage() {
             </div>
           </div>
         )}
-      </main>
+      </AdminPage>
 
       {/* Modal de Ajuste Rápido de Preço */}
       {quickPriceProduct && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-5 space-y-4 shadow-2xl">
+          <div className="bg-white rounded-xl border border-border max-w-sm w-full p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <DollarSign className="w-4 h-4 text-indigo-600" />
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <TbCurrencyDollar className="w-4 h-4 text-indigo-600" />
                 <span>Ajustar Preço do Item</span>
               </h3>
               <button
                 onClick={() => setQuickPriceProduct(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <TbX className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-500">
-              Produto: <strong className="text-slate-900">{quickPriceProduct.title}</strong>
+            <p className="text-xs text-muted-foreground">
+              Produto: <strong className="text-foreground">{quickPriceProduct.title}</strong>
             </p>
 
             <div>
-              <label className="text-xs font-semibold text-slate-700 block mb-1">
+              <label className="text-xs font-semibold text-foreground block mb-1">
                 Novo Preço em Reais (R$) *
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-emerald-600">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-emerald-600">
                   R$
                 </span>
                 <input
@@ -687,7 +631,7 @@ export default function AdminEstoquePage() {
                   step="0.01"
                   value={newQuickPrice}
                   onChange={(e) => setNewQuickPrice(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white font-mono"
+                  className="w-full bg-muted/50 border border-border rounded-lg pl-9 pr-3 py-2 text-sm text-foreground focus:outline-none focus:border-ring focus:bg-card font-mono"
                 />
               </div>
             </div>
@@ -695,13 +639,13 @@ export default function AdminEstoquePage() {
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 onClick={() => setQuickPriceProduct(null)}
-                className="px-3 py-1.5 rounded-lg text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 cursor-pointer transition-colors"
+                className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer transition-colors"
               >
                 Cancelar
               </button>
               <button
                 onClick={handleSaveQuickPrice}
-                className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all cursor-pointer shadow-xs"
+                className="px-4 py-1.5 rounded-lg bg-primary hover:bg-indigo-700 text-white text-xs font-semibold transition-all cursor-pointer shadow-xs"
               >
                 Salvar Preço
               </button>
@@ -746,7 +690,7 @@ export default function AdminEstoquePage() {
 // =========================================================================
 // Modal Form Unificado de Cadastro e Alteração de Produtos com Suporte 3D
 // =========================================================================
-export function ProductFormModal({
+function ProductFormModal({
   product,
   onClose,
   onSuccess,
@@ -807,9 +751,10 @@ export function ProductFormModal({
         if (res.data) {
           setCategories(res.data);
           // Se for produto novo e houver categorias, seleciona a primeira
-          if (!product?.category_id && res.data.length > 0) {
-            setCategoryId(res.data[0].category_id);
-            setAssetType(res.data[0].asset_type as AssetType);
+          const firstRoot = res.data.find((c) => !c.parent_id && c.status === 'active');
+          if (!product?.category_id && firstRoot) {
+            setCategoryId(firstRoot.category_id);
+            setAssetType(firstRoot.asset_type as AssetType);
           }
         }
       })
@@ -864,13 +809,11 @@ export function ProductFormModal({
     try {
       setIsGenerating3DThumb(true);
       setModel3DUploadError(null);
-      const blob = await generate3DThumbnailBlob(targetUrl, targetFormat);
+      const blob = await generate3DThumbnailBlob(targetUrl, targetFormat, { files: product?.model_3d_files ?? undefined, productId: product?.item_id });
       const file = new File([blob], `thumb_3d_${Date.now()}.png`, { type: 'image/png' });
       const res = await uploadImage(file);
       setThumbnailUrl(res.url);
-      if (!imageFrontUrl) {
-        setImageFrontUrl(res.url);
-      }
+      setImageFrontUrl(current => !current || current === thumbnailUrl ? res.url : current);
     } catch (err: unknown) {
       const e = err as { message?: string };
       setModel3DUploadError(e.message || 'Falha ao gerar miniatura 3D.');

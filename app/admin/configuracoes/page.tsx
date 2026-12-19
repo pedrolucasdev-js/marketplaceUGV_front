@@ -1,224 +1,321 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import {
-  Sliders,
-  ShieldCheck,
-  Percent,
-  Save,
-  Loader2,
-  CheckCircle2,
-  AlertTriangle,
-  ArrowLeft,
-  Lock,
-  Sparkles,
-} from 'lucide-react';
+import { TbArrowRight, TbInfoCircle, TbLoader2, TbLock, TbRotate2 } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
-import { getPlatformSettings, updatePlatformSettings, PlatformSettingsData } from '@/lib/api';
+import { getPlatformSettings, updatePlatformSettings, type PlatformSettingsData } from '@/lib/api';
+import { formatBRL } from '@/lib/currency';
+import { cn } from '@/lib/utils';
+
+const MAX_CENTS = 99_999_999;
+const PRESETS = [0, 100, 200, 500];
+
+function parseMoney(input: string) {
+  // Aceita "1.234,56" (ponto como milhar) e "12.50" (ponto como decimal).
+  const raw = input.trim();
+  const normalized = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
+  const match = /^(\d{1,6})(?:\.(\d{1,2}))?$/.exec(normalized);
+  if (!match) return null;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
+
+function centsToInput(cents: number) {
+  return (cents / 100).toFixed(2).replace('.', ',');
+}
+
+function formatCents(cents: number) {
+  return formatBRL(cents / 100);
+}
+
+function formatDateTime(value: string) {
+  return new Date(value).toLocaleString('pt-BR', {
+    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function SettingRow({ title, description, children }: { title: string; description: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-4 px-5 py-5 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,320px)] md:gap-8">
+      <div>
+        <h3 className="text-[13px] font-semibold text-foreground">{title}</h3>
+        <div className="mt-1 text-xs leading-5 text-muted-foreground">{description}</div>
+      </div>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
 
 export default function AdminConfiguracoesPage() {
   const { user } = useAuth();
-  const isMasterUser = Boolean(user?.masterrole || user?.role === 'admin');
-
+  const canEdit = Boolean(user?.masterrole || user?.role === 'admin');
   const [settings, setSettings] = useState<PlatformSettingsData | null>(null);
-  const [feeInput, setFeeInput] = useState<string>('2.5');
+  const [feeInput, setFeeInput] = useState('');
+  const [subtotalInput, setSubtotalInput] = useState('100,00');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const feeCents = parseMoney(feeInput);
+  const subtotalCents = parseMoney(subtotalInput) ?? 0;
+  const currentCents = settings ? (settings.is_active ? settings.fee_amount_cents : 0) : 0;
+  const isDirty = settings !== null && feeCents !== null && feeCents !== currentCents;
+  const invalid = feeInput.trim() !== '' && (feeCents === null || feeCents > MAX_CENTS);
+  const previewCents = feeCents ?? currentCents;
+  const feeShare = subtotalCents + previewCents > 0 ? (previewCents / (subtotalCents + previewCents)) * 100 : 0;
 
   useEffect(() => {
-    let isCancelled = false;
+    if (!canEdit) return;
+    let active = true;
     getPlatformSettings()
-      .then((res) => {
-        if (!isCancelled && res.data) {
-          setSettings(res.data);
-          setFeeInput(String(res.data.fee_percentage));
-        }
+      .then(({ data }) => {
+        if (!active) return;
+        setSettings(data);
+        setFeeInput(centsToInput(data.is_active ? data.fee_amount_cents : 0));
       })
-      .catch(() => { })
+      .catch(() => {
+        if (active) setError('Não foi possível carregar a taxa da plataforma.');
+      })
       .finally(() => {
-        if (!isCancelled) setIsLoading(false);
+        if (active) setIsLoading(false);
       });
+    return () => { active = false; };
+  }, [canEdit]);
 
-    return () => {
-      isCancelled = true;
-    };
-  }, []);
+  function changeFee(value: string) {
+    setFeeInput(value);
+    setError('');
+    setSaved(false);
+  }
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsedFee = parseFloat(feeInput.replace(',', '.'));
+  function discard() {
+    if (settings) changeFee(centsToInput(currentCents));
+  }
 
-    if (isNaN(parsedFee) || parsedFee < 0 || parsedFee > 100) {
-      showToast('Por favor, informe uma porcentagem válida entre 0% e 100%.');
+  const handleSave = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaved(false);
+    if (feeCents === null || feeCents > MAX_CENTS) {
+      setError('Informe um valor entre R$ 0,00 e R$ 999.999,99 com até duas casas decimais.');
       return;
     }
+    if (!isDirty) return;
 
     setIsSaving(true);
+    setError('');
     try {
-      const res = await updatePlatformSettings(parsedFee);
-      setSettings(res.data);
-      setFeeInput(String(res.data.fee_percentage));
-      showToast('Configuração de taxa da plataforma atualizada com sucesso!');
-    } catch (err: unknown) {
-      const e = err as { message?: string };
-      showToast(e.message || 'Erro ao atualizar configurações da plataforma.');
+      const { data } = await updatePlatformSettings(feeCents);
+      setSettings(data);
+      setFeeInput(centsToInput(data.is_active ? data.fee_amount_cents : 0));
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível salvar a taxa.');
     } finally {
       setIsSaving(false);
     }
   };
 
-  if (!isMasterUser) {
+  if (!canEdit) {
     return (
-      <div className="p-8 flex flex-col items-center justify-center min-h-[60vh] text-center">
-        <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mb-4">
-          <Lock className="w-8 h-8" />
-        </div>
-        <h2 className="text-xl font-bold text-slate-900 mb-1">Acesso Restrito ao Master</h2>
-        <p className="text-xs text-slate-500 max-w-md mb-6 leading-relaxed">
-          Esta área é reservada exclusivamente para o proprietário com privilégio Master (masterrole) para gestão das taxas operacionais do marketplace.
-        </p>
-        <Link
-          href="/admin/dashboard"
-          className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
-        >
-          Voltar ao Painel
-        </Link>
-      </div>
+      <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
+        <section className="rounded-xl border border-border bg-card p-6 text-card-foreground">
+          <TbLock aria-hidden="true" className="mb-3 size-5 text-muted-foreground" />
+          <h1 className="font-semibold">Acesso restrito</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            A taxa da plataforma pode ser alterada por usuários Master e administradores.
+          </p>
+          <Link href="/admin/dashboard" className="mt-4 inline-block text-[13px] font-medium text-primary hover:underline">
+            Voltar ao painel
+          </Link>
+        </section>
+      </main>
     );
   }
 
   return (
-    <div className="p-6 md:p-8 max-w-4xl mx-auto space-y-6 font-sans">
-      {/* Toast Notificação */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 p-4 rounded-2xl bg-slate-900 text-white border border-slate-700 shadow-xl flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-              Configurações da Plataforma
-            </h1>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Gerencie as taxas globais de serviço aplicadas de forma transparente no sistema.
-          </p>
-        </div>
-      </div>
+    <main className="mx-auto w-full max-w-5xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+      <header className="border-b border-border pb-5">
+        <p className="text-xs text-muted-foreground">Administração</p>
+        <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-foreground">Taxas da plataforma</h1>
+        <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+          Defina quanto a plataforma cobra do comprador em cada pedido. Alterações valem apenas para pedidos criados depois de salvar.
+        </p>
+      </header>
 
       {isLoading ? (
-        <div className="min-h-[250px] flex flex-col items-center justify-center gap-2 text-slate-400 text-xs">
-          <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
-          <span>Carregando configurações do banco de dados...</span>
-        </div>
+        <p role="status" className="flex items-center gap-2 rounded-xl border border-border bg-card px-5 py-8 text-[13px] text-muted-foreground">
+          <TbLoader2 aria-hidden="true" className="size-4 animate-spin" />
+          Carregando configurações…
+        </p>
+      ) : !settings ? (
+        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/5 px-5 py-4 text-[13px] text-red-700 dark:text-red-300">
+          {error || 'Não foi possível carregar a taxa da plataforma.'}
+        </p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start">
-          {/* Card Principal de Alteração de Taxa */}
-          <div className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
-            <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-              <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
-                <Sliders className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Taxa de Serviço da Plataforma
-                </h2>
-                <p className="text-[11px] text-slate-500">
-                  Percentual somado no checkout do comprador estilo serviço (iFood)
-                </p>
-              </div>
+        <>
+          {/* Resumo da configuração em vigor */}
+          <dl className="grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3">
+            <div className="bg-card px-4 py-3">
+              <dt className="text-xs text-muted-foreground">Taxa em vigor</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums text-card-foreground">{formatCents(currentCents)}</dd>
             </div>
-
-            <form onSubmit={handleSave} className="space-y-4 text-xs">
-              <div className="space-y-1.5">
-                <label className="font-semibold text-slate-700 flex items-center justify-between">
-                  <span>Porcentagem da Taxa (%)</span>
-                  <span className="text-[10px] text-slate-400">Padrão do sistema: 2.50%</span>
-                </label>
-                <div className="relative flex items-center">
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="100"
-                    value={feeInput}
-                    onChange={(e) => setFeeInput(e.target.value)}
-                    required
-                    className="w-full h-11 pl-4 pr-10 rounded-xl border border-slate-200 bg-slate-50 text-slate-900 text-sm font-bold focus:outline-none focus:border-indigo-500 transition-colors"
-                  />
-                  <div className="absolute right-3 text-slate-400 font-bold text-sm">
-                    %
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 space-y-1.5">
-                <span className="font-bold text-slate-800 text-[11px] block">
-                  Simulação de Cobrança com a Taxa Atual ({feeInput || '0'}%):
+            <div className="bg-card px-4 py-3">
+              <dt className="text-xs text-muted-foreground">Cobrança</dt>
+              <dd className="mt-1.5">
+                <span
+                  className={cn(
+                    'inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-xs font-medium',
+                    currentCents > 0
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : 'border-border bg-muted text-muted-foreground',
+                  )}
+                >
+                  <span aria-hidden="true" className={cn('size-1.5 rounded-full', currentCents > 0 ? 'bg-emerald-500' : 'bg-zinc-400')} />
+                  {currentCents > 0 ? 'Ativa' : 'Desativada'}
                 </span>
-                <div className="flex items-center justify-between text-[11px]">
-                  <span>Item anunciado pelo criador:</span>
-                  <span className="font-bold text-slate-900">R$ 100,00</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px]">
-                  <span>Repasse direto ao vendedor:</span>
-                  <span className="font-bold text-emerald-600">R$ 100,00 (100% integral)</span>
-                </div>
-                <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200">
-                  <span>Total cobrado do comprador:</span>
-                  <span className="font-black text-indigo-600 text-xs">
-                    R$ {(100 + (100 * (parseFloat(feeInput) || 0)) / 100).toFixed(2).replace('.', ',')}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSaving}
-                className="w-full h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-indigo-600/20 transition-all cursor-pointer disabled:opacity-60"
-              >
-                {isSaving ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Gravando no Banco SQL Server...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-4 h-4" />
-                    <span>Salvar Nova Taxa</span>
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
-
-          {/* Lateral Informativa */}
-          <div className="space-y-4 text-xs">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-3">
-              <div className="flex items-center gap-2 font-bold text-slate-900 text-xs">
-                <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                <span>Privacidade das Taxas</span>
-              </div>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                As taxas foram totalmente ocultadas da interface para clientes e vendedores. Apenas o valor final total de checkout é processado.
-              </p>
+              </dd>
             </div>
-          </div>
-        </div>
+            <div className="bg-card px-4 py-3">
+              <dt className="text-xs text-muted-foreground">Última alteração</dt>
+              <dd className="mt-1 text-[13px] font-medium tabular-nums text-card-foreground">{formatDateTime(settings.updated_at)}</dd>
+            </div>
+          </dl>
+
+          <form onSubmit={handleSave} className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
+            <div className="border-b border-border px-5 py-3 sm:px-6">
+              <h2 className="text-sm font-semibold">Taxa de serviço</h2>
+            </div>
+
+            <fieldset disabled={isSaving} className="divide-y divide-border">
+              <SettingRow
+                title="Valor por pedido"
+                description={
+                  <>
+                    Valor fixo somado ao total do comprador, cobrado uma vez por pedido pago, independente da quantidade de itens.
+                    Use <span className="font-medium text-foreground">R$ 0,00</span> para desativar a cobrança.
+                  </>
+                }
+              >
+                <label htmlFor="fee-amount" className="sr-only">Valor fixo em reais</label>
+                <div
+                  className={cn(
+                    'flex h-9 items-center overflow-hidden rounded-lg border bg-background shadow-xs transition-colors focus-within:ring-2',
+                    invalid ? 'border-red-500 focus-within:ring-red-500/30' : 'border-input focus-within:border-ring focus-within:ring-ring/30',
+                  )}
+                >
+                  <span className="flex h-full items-center border-r border-input bg-muted/50 px-3 text-[13px] text-muted-foreground">R$</span>
+                  <input
+                    id="fee-amount"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={feeInput}
+                    onChange={(e) => changeFee(e.target.value)}
+                    aria-invalid={invalid}
+                    aria-describedby="fee-help"
+                    required
+                    className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm tabular-nums text-foreground outline-none"
+                  />
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Valores rápidos">
+                  {PRESETS.map((cents) => (
+                    <button
+                      key={cents}
+                      type="button"
+                      onClick={() => changeFee(centsToInput(cents))}
+                      className={cn(
+                        'h-7 cursor-pointer rounded-lg border px-2.5 text-xs tabular-nums transition-colors',
+                        feeCents === cents
+                          ? 'border-primary bg-primary/5 font-medium text-foreground'
+                          : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground',
+                      )}
+                    >
+                      {cents === 0 ? 'Sem taxa' : formatCents(cents)}
+                    </button>
+                  ))}
+                </div>
+                <p id="fee-help" className={cn('mt-2 text-xs', invalid ? 'text-red-700 dark:text-red-300' : 'text-muted-foreground')}>
+                  {invalid ? 'Valor inválido. Use até duas casas decimais, por exemplo 2,50.' : 'Entre R$ 0,00 e R$ 999.999,99.'}
+                </p>
+              </SettingRow>
+
+              <SettingRow
+                title="Simulação"
+                description="Veja como o pedido fica para o comprador com o valor digitado. Altere o subtotal para testar outros cenários."
+              >
+                <div className="rounded-lg border border-border">
+                  <label className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 text-[13px]">
+                    <span className="text-muted-foreground">Subtotal do pedido</span>
+                    <span className="flex items-center gap-1">
+                      <span className="text-xs text-muted-foreground">R$</span>
+                      <input
+                        inputMode="decimal"
+                        value={subtotalInput}
+                        onChange={(e) => setSubtotalInput(e.target.value)}
+                        aria-label="Subtotal de exemplo"
+                        className="h-7 w-24 rounded-md border border-input bg-background px-2 text-right text-[13px] tabular-nums outline-none focus-visible:border-ring"
+                      />
+                    </span>
+                  </label>
+                  <dl className="space-y-1.5 px-3 py-2.5 text-[13px]">
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Taxa da plataforma</dt>
+                      <dd className="tabular-nums">{formatCents(previewCents)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3 border-t border-border pt-1.5 font-semibold">
+                      <dt>Total do comprador</dt>
+                      <dd className="tabular-nums">{formatCents(subtotalCents + previewCents)}</dd>
+                    </div>
+                  </dl>
+                  <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
+                    A taxa representa <span className="font-medium tabular-nums text-foreground">{feeShare.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%</span> do total pago.
+                  </p>
+                </div>
+              </SettingRow>
+            </fieldset>
+
+            {/* Barra de ações */}
+            <footer className="flex flex-col gap-3 border-t border-border bg-muted/40 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div className="min-h-5 text-xs" aria-live="polite">
+                {error ? (
+                  <span role="alert" className="text-red-700 dark:text-red-300">{error}</span>
+                ) : saved ? (
+                  <span className="text-emerald-700 dark:text-emerald-400">Taxa salva. Ela vale para os próximos pedidos.</span>
+                ) : isDirty && feeCents !== null ? (
+                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                    <TbInfoCircle aria-hidden="true" className="size-3.5" />
+                    Alteração pendente:
+                    <span className="tabular-nums text-foreground">{formatCents(currentCents)}</span>
+                    <TbArrowRight aria-hidden="true" className="size-3" />
+                    <span className="font-medium tabular-nums text-foreground">{formatCents(feeCents)}</span>
+                  </span>
+                ) : (
+                  <span className="text-muted-foreground">Nenhuma alteração pendente.</span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={discard}
+                  disabled={!isDirty || isSaving}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-[13px] font-medium transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <TbRotate2 aria-hidden="true" className="size-3.5" />
+                  Descartar
+                </button>
+                <button
+                  type="submit"
+                  disabled={!isDirty || invalid || isSaving}
+                  className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isSaving && <TbLoader2 aria-hidden="true" className="size-3.5 animate-spin" />}
+                  {isSaving ? 'Salvando…' : 'Salvar alteração'}
+                </button>
+              </div>
+            </footer>
+          </form>
+        </>
       )}
-    </div>
+    </main>
   );
 }
-

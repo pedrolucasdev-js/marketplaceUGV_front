@@ -15,17 +15,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import {
-  TrendingUp,
-  BarChart3,
-  PieChart as PieChartIcon,
-  Calendar,
-  Package,
-  Layers,
-} from 'lucide-react';
+import { TbTrendingUp, TbChartBar, TbChartPie as PieChartIcon, TbCalendar, TbPackage, TbStack2 } from 'react-icons/tb';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatBRL } from '@/lib/currency';
 import { OrderItem } from '@/lib/api';
+import { SensitiveValue, useHiddenValues } from '@/components/hide-values';
 
 export interface BestSellerChartItem {
   productId?: number;
@@ -56,6 +50,7 @@ const CATEGORY_COLORS = [
 
 
 export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps) {
+  const { hidden: valuesHidden } = useHiddenValues();
   const [metricTab, setMetricTab] = useState<'revenue' | 'quantity'>('revenue');
   const timelineData = useMemo(() => {
     if (!sales || sales.length === 0) {
@@ -74,7 +69,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
       const d = sale.created_at ? new Date(sale.created_at) : new Date();
       const formatted = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
       const qty = Number(sale.quantity || 1);
-      const price = Number(sale.price_at_purchase || sale.product?.price || 0);
+      const price = Number(sale.price_at_purchase ?? 0);
       const rev = price * qty;
 
       const existing = map.get(formatted) || { date: formatted, revenue: 0, quantity: 0 };
@@ -94,7 +89,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
     for (const sale of sales) {
       const cat = sale.product?.asset_type || 'Acessórios';
       const qty = Number(sale.quantity || 1);
-      const rev = Number(sale.price_at_purchase || sale.product?.price || 0) * qty;
+      const rev = Number(sale.price_at_purchase ?? 0) * qty;
 
       const existing = map.get(cat) || { name: cat, count: 0, value: 0 };
       existing.count += qty;
@@ -141,7 +136,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
           <div>
             <div className="flex items-center gap-2">
               <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
-                <TrendingUp className="w-4 h-4" />
+                <TbTrendingUp className="w-4 h-4" />
               </span>
               <CardTitle className="text-base font-bold text-slate-900">
                 Evolução Temporal de Vendas
@@ -204,7 +199,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
                   axisLine={{ stroke: '#e2e8f0' }}
                   tick={{ fill: '#64748b', fontSize: 11 }}
                   tickFormatter={(val) =>
-                    metricTab === 'revenue' ? `R$ ${val}` : `${val} un.`
+                    metricTab === 'revenue' ? (valuesHidden ? '••••' : `R$ ${val}`) : `${val} un.`
                   }
                 />
                 <Tooltip
@@ -214,12 +209,12 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
                       return (
                         <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-lg text-xs space-y-1">
                           <p className="font-bold text-slate-800 flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-indigo-500" />
+                            <TbCalendar className="w-3.5 h-3.5 text-indigo-500" />
                             Data: {data.date}
                           </p>
                           <div className="pt-1 space-y-1 border-t border-slate-100">
                             <p className="text-emerald-600 font-extrabold text-sm">
-                              {formatBRL(data.revenue)}
+                              <SensitiveValue>{formatBRL(data.revenue)}</SensitiveValue>
                             </p>
                             <p className="text-slate-500 text-[11px]">
                               {data.quantity} unidades vendidas
@@ -246,7 +241,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
           <div className="flex flex-wrap items-center justify-between gap-4 pt-4 mt-2 border-t border-slate-100 text-xs text-slate-500">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
-              <span>Total no período: <strong className="text-slate-800">{formatBRL(totalRevenue)}</strong></span>
+              <span>Total no período: <strong className="text-slate-800"><SensitiveValue>{formatBRL(totalRevenue)}</SensitiveValue></strong></span>
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
@@ -266,7 +261,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
           <CardHeader className="pb-4 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <span className="p-1.5 rounded-lg bg-amber-50 text-amber-600">
-                <BarChart3 className="w-4 h-4" />
+                <TbChartBar className="w-4 h-4" />
               </span>
               <div>
                 <CardTitle className="text-base font-bold text-slate-900">
@@ -282,7 +277,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
           <CardContent className="pt-6">
             {topProductsChartData.length === 0 ? (
               <div className="h-[240px] flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
-                <Package className="w-8 h-8 opacity-40 text-slate-400" />
+                <TbPackage className="w-8 h-8 opacity-40 text-slate-400" />
                 <p>Nenhum produto vendido até o momento.</p>
               </div>
             ) : (
@@ -312,7 +307,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
                                 {data.quantity} unidades compradas
                               </p>
                               <p className="text-emerald-600 font-extrabold">
-                                Receita: {formatBRL(data.revenue)}
+                                Receita: <SensitiveValue>{formatBRL(data.revenue)}</SensitiveValue>
                               </p>
                             </div>
                           );
@@ -360,7 +355,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
           <CardContent className="pt-6">
             {categoryData.length === 0 ? (
               <div className="h-[240px] flex flex-col items-center justify-center text-slate-400 text-xs gap-2">
-                <Layers className="w-8 h-8 opacity-40 text-slate-400" />
+                <TbStack2 className="w-8 h-8 opacity-40 text-slate-400" />
                 <p>Nenhuma venda registrada por categoria ainda.</p>
               </div>
             ) : (
@@ -374,7 +369,7 @@ export function SellerSalesCharts({ sales, bestSellers }: SellerSalesChartsProps
                           return (
                             <div className="rounded-xl border border-slate-200 bg-white p-2.5 shadow-lg text-xs space-y-0.5">
                               <p className="font-bold text-slate-900 capitalize">{data.name}</p>
-                              <p className="text-emerald-600 font-bold">{formatBRL(data.value)}</p>
+                              <p className="text-emerald-600 font-bold"><SensitiveValue>{formatBRL(data.value)}</SensitiveValue></p>
                               <p className="text-slate-500 text-[11px]">{data.count} itens vendidos</p>
                             </div>
                           );

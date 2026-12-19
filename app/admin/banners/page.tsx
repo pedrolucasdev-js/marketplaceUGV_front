@@ -2,44 +2,34 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Image as ImageIcon, Sparkles } from 'lucide-react';
+import { TbArrowLeft, TbPhoto as ImageIcon, TbLayoutNavbar } from 'react-icons/tb';
+import { AdminPage, AdminPageHeader, adminButton } from '@/components/admin/admin-page';
 
 export default function AdminBannersPage() {
     return (
-        <div className="p-6 max-w-6xl mx-auto space-y-6">
-            <div className="flex items-center gap-3">
-                <Link
-                    href="/admin/dashboard"
-                    className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
-                >
-                    <ArrowLeft className="w-4 h-4" />
-                </Link>
-                <div>
-                    <h1 className="text-2xl font-black text-slate-900">Banners do Marketplace</h1>
-                    <p className="text-xs text-slate-500">
-                        Gerenciamento dos banners e campanhas de destaque da plataforma.
-                    </p>
-                </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-4">
-                <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center mx-auto">
-                    <ImageIcon className="w-8 h-8" />
-                </div>
-                <h2 className="text-lg font-bold text-slate-900">Editor Avançado da Hero Page</h2>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                    A edição de banners e destaques da vitrine principal agora é feita de forma completa no novo Editor da Hero Page com suporte a banner de fundo, imagens 3D e textos.
-                </p>
-                <div className="pt-2">
-                    <Link
-                        href="/admin/hero"
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/25"
-                    >
-                        <Sparkles className="w-4 h-4" />
-                        <span>Abrir Editor da Hero Page</span>
+        <AdminPage>
+            <AdminPageHeader
+                title="Banners do marketplace"
+                description="Gerenciamento dos banners e campanhas de destaque da plataforma."
+                actions={
+                    <Link href="/admin/dashboard" className={adminButton.secondary}>
+                        <TbArrowLeft aria-hidden="true" className="size-3.5" />
+                        Voltar ao painel
                     </Link>
-                </div>
-            </div>
-        </div>
+                }
+            />
+
+            <section className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-12 text-center text-card-foreground">
+                <ImageIcon aria-hidden="true" className="size-6 text-muted-foreground" />
+                <h2 className="font-semibold text-foreground">Os banners agora ficam no editor do Hero</h2>
+                <p className="max-w-md text-[13px] text-muted-foreground">
+                    A edição de banners e destaques da vitrine principal é feita no editor do Hero, com suporte a banner de fundo, imagens 3D e textos.
+                </p>
+                <Link href="/admin/hero" className={`${adminButton.primary} mt-2`}>
+                    <TbLayoutNavbar aria-hidden="true" className="size-3.5" />
+                    Abrir editor do Hero
+                </Link>
+            </section>
+        </AdminPage>
     );
 }

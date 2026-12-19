@@ -1,8 +1,8 @@
 'use client';
 
+import { AdminPage } from '@/components/admin/admin-page';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
-import { Check, Loader2 } from 'lucide-react';
+import { TbCheck, TbLoader2 } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import {
   OrderItem,
@@ -11,21 +11,18 @@ import {
   markNotificationAsRead,
   markAllNotificationsAsRead,
   getSellerSales,
-  IStripeConnectStatusData,
 } from '@/lib/api';
 import { SellerSalesCharts } from '@/components/seller/seller-sales-charts';
 import {
   BestSellerProduct,
   DashboardHeader,
-  DashboardPayoutBanner,
   DashboardKpiCards,
   DashboardBestSellers,
   DashboardSalesTable,
 } from '@/components/admin/dashboard';
 
 export default function AdminDashboardPage() {
-  const router = useRouter();
-  const { user, isAuthenticated, isLoading: authLoading, logout } = useAuth();
+  const { user, isLoading: authLoading, logout } = useAuth();
 
   // Vendas do Vendedor
   const [sales, setSales] = useState<OrderItem[]>([]);
@@ -41,15 +38,6 @@ export default function AdminDashboardPage() {
   const [filterPeriod, setFilterPeriod] = useState<'all' | 'today' | '7days' | '30days'>('all');
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [copiedTx, setCopiedTx] = useState<string | null>(null);
-
-  const [stripeStatus, setStripeStatus] = useState<IStripeConnectStatusData>({
-    hasAccount: Boolean(user?.stripe_account_id),
-    accountId: user?.stripe_account_id || null,
-    status: user?.stripe_account_status || 'unconfigured',
-    transfersEnabled: user?.stripe_account_status === 'active',
-    payoutsEnabled: user?.stripe_account_status === 'active',
-    chargesEnabled: user?.stripe_account_status === 'active',
-  });
 
   // Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -139,59 +127,38 @@ export default function AdminDashboardPage() {
     });
   }, [sales, user]);
 
+  const completedSales = useMemo(
+    () => sellerSales.filter(sale => sale.order?.status === 'completed'),
+    [sellerSales],
+  );
+
   // Métricas Consolidadas
   const salesStats = useMemo(() => {
-    const totalOrders = new Set(sellerSales.map((s) => s.order_id)).size || sellerSales.length;
-    const totalBRLEarned = sellerSales.reduce(
+    const totalOrders = new Set(completedSales.map((s) => s.order_id)).size;
+    const totalBRLEarned = completedSales.reduce(
       (acc, s) =>
-        acc + Number(s.price_at_purchase || s.product?.price || 0) * (s.quantity || 1),
+        acc + Number(s.price_at_purchase ?? 0) * (s.quantity || 1),
       0
     );
-    const totalItemsSold = sellerSales.reduce((acc, s) => acc + (s.quantity || 1), 0);
+    const totalItemsSold = completedSales.reduce((acc, s) => acc + (s.quantity || 1), 0);
     const averageTicket = totalOrders > 0 ? totalBRLEarned / totalOrders : 0;
-
-    const totalPlatformFee = sellerSales.reduce((acc, s) => {
-      if (s.platform_fee !== undefined && s.platform_fee !== null) return acc + Number(s.platform_fee);
-      const gross = Number(s.price_at_purchase || s.product?.price || 0) * (s.quantity || 1);
-      return acc + Math.round(gross * 0.025 * 100) / 100;
-    }, 0);
-
-    const totalNetRevenue = sellerSales.reduce((acc, s) => {
-      if (s.seller_amount !== undefined && s.seller_amount !== null) return acc + Number(s.seller_amount);
-      const gross = Number(s.price_at_purchase || s.product?.price || 0) * (s.quantity || 1);
-      const fee = Math.round(gross * 0.025 * 100) / 100;
-      return acc + (gross - fee);
-    }, 0);
 
     return {
       totalOrders,
       totalBRLEarned,
       totalItemsSold,
       averageTicket,
-      totalPlatformFee,
-      totalNetRevenue,
-      platformFeeRate: 2.5,
-      netRate: 97.5,
     };
-  }, [sellerSales]);
-
-  // Verifica se o criador já cadastrou sua conta de recebimento
-  const hasPayoutAccount = useMemo(() => {
-    return Boolean(
-      user?.pix_key ||
-      (user?.bank_name && user?.bank_account) ||
-      user?.stripe_account_id
-    );
-  }, [user]);
+  }, [completedSales]);
 
   // Ranking de Produtos Mais Vendidos
   const bestSellingProducts = useMemo(() => {
     const map = new Map<number, BestSellerProduct>();
 
-    for (const sale of sellerSales) {
+    for (const sale of completedSales) {
       const prodId = sale.product_id;
       const qty = Number(sale.quantity || 1);
-      const price = Number(sale.price_at_purchase || sale.product?.price || 0);
+      const price = Number(sale.price_at_purchase ?? 0);
       const revenue = price * qty;
 
       const existing = map.get(prodId);
@@ -225,7 +192,7 @@ export default function AdminDashboardPage() {
       ...item,
       percentage: totalUnits > 0 ? Math.round((item.totalQuantity / totalUnits) * 100) : 0,
     }));
-  }, [sellerSales]);
+  }, [completedSales]);
 
   // Filtros aplicados na listagem de vendas
   const filteredSalesList = useMemo(() => {
@@ -269,24 +236,25 @@ export default function AdminDashboardPage() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500">
-        <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
+      <div className="flex min-h-[60vh] items-center justify-center text-muted-foreground">
+        <TbLoader2 className="w-8 h-8 text-indigo-600 animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans antialiased">
+    <div className="text-foreground">
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
-          <div className="px-4 py-2.5 rounded-xl bg-white border border-indigo-200 text-indigo-800 text-xs font-bold shadow-xl flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-600" />
+          <div className="px-4 py-2.5 rounded-lg bg-white border border-indigo-200 text-indigo-800 text-xs font-semibold shadow-xl flex items-center gap-2">
+            <TbCheck className="w-4 h-4 text-emerald-600" />
             <span>{toastMessage}</span>
           </div>
         </div>
       )}
 
-      {/* Header Superior com Notificações */}
+      <AdminPage>
+      {/* Cabeçalho com notificações */}
       <DashboardHeader
         notifications={notifications}
         unreadCount={unreadCount}
@@ -297,18 +265,11 @@ export default function AdminDashboardPage() {
         onLogout={logout}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Banner de Status da Conta de Recebimento */}
-        <DashboardPayoutBanner
-          stripeStatus={stripeStatus}
-          hasPayoutAccount={hasPayoutAccount}
-        />
-
         {/* 1. Cards de KPIs de Vendas e Repasse */}
         <DashboardKpiCards salesStats={salesStats} />
 
         {/* 2. Gráficos de Vendas */}
-        <SellerSalesCharts sales={sellerSales} bestSellers={bestSellingProducts} />
+        <SellerSalesCharts sales={completedSales} bestSellers={bestSellingProducts} />
 
         {/* 3. Ranking de Produtos Mais Vendidos */}
         <DashboardBestSellers
@@ -333,7 +294,7 @@ export default function AdminDashboardPage() {
           copiedTx={copiedTx}
           onCopyTx={(tx) => copyToClipboard(tx, 'Código TX')}
         />
-      </main>
+      </AdminPage>
     </div>
   );
 }

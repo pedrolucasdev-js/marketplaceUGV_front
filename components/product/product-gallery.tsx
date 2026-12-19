@@ -1,10 +1,13 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Box, Download, ZoomIn, Eye, Image as ImageIcon, Sparkles, FolderArchive } from 'lucide-react';
+import { TbBox, TbDownload, TbMovie, TbZoomIn, TbEye, TbPhoto as ImageIcon, TbFileZip } from 'react-icons/tb';
 import { Product, Product3DFile, resolveFileUrl, getDownload3DUrl } from '@/lib/api';
+import { getUgcCategory } from '@/lib/ugc-policy';
+import { isFormatRenderable3D } from '@/lib/thumbnail-generator';
 import { ProductPlaceholder } from './product-icons';
 import { Product3DViewer } from './product-3d-viewer';
+import { useAuth } from '@/context/auth-context';
 
 interface ProductGalleryProps {
   product: Product;
@@ -17,6 +20,7 @@ interface GalleryAngle {
 }
 
 export function ProductGallery({ product }: ProductGalleryProps) {
+  const { user } = useAuth();
   // Coletar todos os ângulos e imagens adicionais da galeria
   const images: GalleryAngle[] = useMemo(() => {
     const list: GalleryAngle[] = [];
@@ -49,12 +53,16 @@ export function ProductGallery({ product }: ProductGalleryProps) {
     return list;
   }, [product]);
 
-  const [viewMode, setViewMode] = useState<'photos' | '3d'>('photos');
+  const videos = product.preview_videos ?? [];
+  const [viewMode, setViewMode] = useState<'photos' | '3d' | 'video'>(() => images.length || !videos.length ? 'photos' : 'video');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [videoIndex, setVideoIndex] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
 
   const currentImage = images[activeIndex] || images[0] || null;
-  const has3D = Boolean(product.model_3d_url);
+  const canPreview = Number(product.price) === 0 || Boolean(user && (user.user_id === product.creator_id || user.role === 'admin'));
+  const has3D = canPreview && Boolean(product.model_3d_url) && (!getUgcCategory(product.asset_type) ||
+    isFormatRenderable3D(product.model_3d_format));
   const download3DUrl = has3D ? getDownload3DUrl(product.item_id) : null;
 
   const files3D: Product3DFile[] = useMemo(() => {
@@ -99,7 +107,7 @@ export function ProductGallery({ product }: ProductGalleryProps) {
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white'
                 }`}
             >
-              <Box className="w-3.5 h-3.5" />
+              <TbBox className="w-3.5 h-3.5" />
               <span>Visualizador 3D</span>
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             </button>
@@ -131,12 +139,18 @@ export function ProductGallery({ product }: ProductGalleryProps) {
       )}
 
       {/* Visualizador Principal: Fotos OU 3D WebGL */}
-      {viewMode === '3d' && product.model_3d_url ? (
+      {viewMode === '3d' && has3D && product.model_3d_url ? (
         <Product3DViewer
           modelUrl={product.model_3d_url}
+          files={files3D}
           filename={product.model_3d_filename}
           format={product.model_3d_format}
           productId={product.item_id}
+        />
+      ) : viewMode === 'video' && videos[videoIndex] ? (
+        <video key={videos[videoIndex]} src={resolveFileUrl(videos[videoIndex])} controls playsInline preload="metadata"
+          aria-label={`${product.title} · Vídeo ${videoIndex + 1}`}
+          className="aspect-square w-full rounded-3xl border border-border bg-black object-contain"
         />
       ) : (
         <div className="relative w-full aspect-square bg-gradient-to-b from-[#f8f9fa] to-[#eef1f3] dark:from-zinc-900 dark:to-zinc-950 rounded-3xl border border-zinc-200 dark:border-zinc-800 overflow-hidden flex items-center justify-center p-6 shadow-sm group">
@@ -155,7 +169,7 @@ export function ProductGallery({ product }: ProductGalleryProps) {
           {/* Badge do ângulo atual */}
           {currentImage && (
             <div className="absolute top-4 left-4 px-3 py-1 rounded-full bg-white/90 dark:bg-black/80 backdrop-blur-md border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200 text-xs font-semibold shadow-xs flex items-center gap-1.5">
-              <Eye className="w-3.5 h-3.5 text-[#00a2ff]" />
+              <TbEye className="w-3.5 h-3.5 text-[#00a2ff]" />
               <span>{currentImage.label}</span>
             </div>
           )}
@@ -168,7 +182,7 @@ export function ProductGallery({ product }: ProductGalleryProps) {
               aria-label="Alternar Zoom"
               className="absolute top-4 right-4 p-2 rounded-full bg-white/90 dark:bg-black/80 backdrop-blur-md border border-zinc-200/80 dark:border-zinc-700/80 text-zinc-700 dark:text-zinc-200 hover:text-[#00a2ff] transition-colors shadow-xs"
             >
-              <ZoomIn className="w-4 h-4" />
+              <TbZoomIn className="w-4 h-4" />
             </button>
           )}
 
@@ -180,7 +194,7 @@ export function ProductGallery({ product }: ProductGalleryProps) {
               className="absolute bottom-4 left-4 right-4 flex items-center justify-between p-2.5 rounded-2xl bg-black/80 hover:bg-black/95 backdrop-blur-md text-white border border-zinc-700/60 shadow-lg transition-all group/btn cursor-pointer"
             >
               <span className="flex items-center gap-2 text-xs font-bold">
-                <Box className="w-4 h-4 text-[#00a2ff] group-hover/btn:rotate-12 transition-transform" />
+                <TbBox className="w-4 h-4 text-[#00a2ff] group-hover/btn:rotate-12 transition-transform" />
                 <span>Abrir Modelo 3D Interativo ({product.model_3d_format?.toUpperCase() || '3D'})</span>
               </span>
               <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#00a2ff] text-white font-bold">
@@ -203,7 +217,7 @@ export function ProductGallery({ product }: ProductGalleryProps) {
                 : 'border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 hover:border-zinc-300 opacity-80 hover:opacity-100'
               }`}
           >
-            <Box className="w-6 h-6 text-[#00a2ff] mb-1 animate-bounce" />
+            <TbBox className="w-6 h-6 text-[#00a2ff] mb-1 animate-bounce" />
             <span className="px-1.5 py-0.5 rounded-md bg-[#00a2ff] text-white text-[9px] font-bold">
               3D Live
             </span>
@@ -233,6 +247,15 @@ export function ProductGallery({ product }: ProductGalleryProps) {
             <span className="absolute bottom-1 px-1.5 py-0.5 rounded-md bg-black/70 text-white text-[9px] font-bold">
               {img.label}
             </span>
+          </button>
+        ))}
+        {videos.map((url, index) => (
+          <button key={url} type="button" aria-pressed={viewMode === 'video' && videoIndex === index}
+            onClick={() => { setVideoIndex(index); setViewMode('video'); }}
+            className="flex size-20 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-border bg-muted text-xs font-semibold hover:border-blue-400 aria-pressed:border-blue-500"
+          >
+            <TbMovie aria-hidden="true" className="size-5 text-blue-500" />
+            Vídeo {index + 1}
           </button>
         ))}
       </div>

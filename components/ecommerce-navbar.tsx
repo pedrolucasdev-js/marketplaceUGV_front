@@ -17,8 +17,6 @@ export {
 } from './navbar';
 
 export type {
-  CartItemProduct,
-  NavCartItem,
   CategoryItem,
   EcommerceNavbarProps,
 } from './navbar';

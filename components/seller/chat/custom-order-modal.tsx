@@ -1,24 +1,18 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import {
-  Sparkles,
-  X,
-  Upload,
-  Calendar,
-  Loader2,
-  Trash2,
-} from 'lucide-react';
+import { TbX, TbUpload, TbCalendar, TbLoader2, TbTrash, TbSend } from 'react-icons/tb';
 import { uploadImage, resolveFileUrl } from '@/lib/api';
 import { formatBRL } from '@/lib/currency';
 import { CustomOrderProposal } from './types';
+import { usePlatformFeeCents } from '@/components/product/price-fee-summary';
 
 interface CustomOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (proposal: CustomOrderProposal) => Promise<void>;
   sellerName: string;
-  opensCheckout?: boolean;
+  proposalToEdit?: CustomOrderProposal;
 }
 
 const CATEGORY_OPTIONS = [
@@ -39,18 +33,19 @@ export function CustomOrderModal({
   onClose,
   onSubmit,
   sellerName,
-  opensCheckout = false,
+  proposalToEdit,
 }: CustomOrderModalProps) {
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState(CATEGORY_OPTIONS[0]);
-  const [budget, setBudget] = useState('150');
-  const [deadlineDays, setDeadlineDays] = useState('7');
-  const [description, setDescription] = useState('');
-  const [referenceImages, setReferenceImages] = useState<string[]>([]);
+  const [title, setTitle] = useState(proposalToEdit?.title ?? '');
+  const [category, setCategory] = useState(proposalToEdit?.category ?? CATEGORY_OPTIONS[0]);
+  const [budget, setBudget] = useState(String(proposalToEdit?.budget ?? 150));
+  const [deadlineDays, setDeadlineDays] = useState(String(proposalToEdit?.deadlineDays ?? 7));
+  const [description, setDescription] = useState(proposalToEdit?.description ?? '');
+  const [referenceImages, setReferenceImages] = useState<string[]>(proposalToEdit?.referenceImages ?? []);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const submission = useRef<{ signature: string; id: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const { feeCents } = usePlatformFeeCents();
 
   if (!isOpen) return null;
 
@@ -115,7 +110,7 @@ export function CustomOrderModal({
       submission.current = { signature, id: `prop_${Date.now()}_${Math.random().toString(36).slice(2)}` };
     }
     const proposal: CustomOrderProposal = {
-      id: submission.current.id,
+      id: proposalToEdit?.id ?? submission.current.id,
       title: title.trim(),
       category,
       description: description.trim(),
@@ -147,7 +142,7 @@ export function CustomOrderModal({
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div>
-              <h3 className="text-base font-bold text-slate-900">Pedido Personalizado</h3>
+              <h3 className="text-base font-bold text-slate-900">{proposalToEdit ? 'Editar proposta' : 'Pedido personalizado'}</h3>
               <p className="text-xs text-slate-500">
                 Criador: <span className="text-indigo-600 font-semibold">{sellerName}</span>
               </p>
@@ -158,7 +153,7 @@ export function CustomOrderModal({
             onClick={onClose}
             className="p-1.5 rounded-xl hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <TbX className="w-5 h-5" />
           </button>
         </div>
 
@@ -194,6 +189,9 @@ export function CustomOrderModal({
               onChange={(e) => setCategory(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs focus:outline-none focus:border-indigo-600 focus:bg-white"
             >
+              {proposalToEdit && !CATEGORY_OPTIONS.includes(proposalToEdit.category) && (
+                <option value={proposalToEdit.category}>{proposalToEdit.category}</option>
+              )}
               {CATEGORY_OPTIONS.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -229,7 +227,7 @@ export function CustomOrderModal({
                 Prazo Desejado (Dias) <span className="text-rose-500">*</span>
               </label>
               <div className="relative">
-                <Calendar className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <TbCalendar className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="number"
                   min="1"
@@ -266,7 +264,7 @@ export function CustomOrderModal({
               </label>
               {isUploadingImage && (
                 <div className="flex items-center gap-1.5 text-xs text-indigo-600 font-medium">
-                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <TbLoader2 className="w-3 h-3 animate-spin" />
                   <span>Enviando...</span>
                 </div>
               )}
@@ -292,7 +290,7 @@ export function CustomOrderModal({
                       className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white cursor-pointer"
                       title="Remover foto"
                     >
-                      <Trash2 className="w-4 h-4 text-rose-300" />
+                      <TbTrash className="w-4 h-4 text-rose-300" />
                     </button>
                   </div>
                 ))}
@@ -301,7 +299,7 @@ export function CustomOrderModal({
 
             {referenceImages.length < 5 && (
               <label className="flex items-center justify-center gap-2 p-2.5 rounded-xl border border-dashed border-slate-300 hover:border-indigo-500 bg-slate-50 hover:bg-slate-100/70 transition-all cursor-pointer text-xs text-slate-600">
-                <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                <TbUpload className="w-3.5 h-3.5 text-indigo-600" />
                 <span>Anexar imagem de referência</span>
                 <input
                   type="file"
@@ -316,7 +314,8 @@ export function CustomOrderModal({
 
           {Number.isFinite(totalCents) && totalCents >= 100 && (
             <p className="text-xs text-slate-600">
-              Sinal de {formatBRL(depositCents / 100)} e saldo de {formatBRL((totalCents - depositCents) / 100)} quando a entrega estiver pronta.
+              Sinal de {formatBRL(depositCents / 100)} e saldo de {formatBRL((totalCents - depositCents) / 100)} quando a entrega estiver pronta. O sinal fica retido e é repassado junto com o pagamento final.
+              {feeCents ? <> O cliente paga também a taxa da plataforma de {formatBRL(feeCents / 100)} junto com o sinal (total {formatBRL((totalCents + feeCents) / 100)}); você recebe {formatBRL(totalCents / 100)}.</> : null}
             </p>
           )}
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
@@ -333,8 +332,8 @@ export function CustomOrderModal({
               disabled={isUploadingImage || isSubmitting}
               className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{isSubmitting ? 'Enviando…' : opensCheckout ? 'Enviar e pagar sinal' : 'Enviar proposta'}</span>
+              <TbSend className="w-3.5 h-3.5" />
+              <span>{isSubmitting ? 'Salvando…' : proposalToEdit ? 'Salvar alterações' : 'Enviar proposta'}</span>
             </button>
           </div>
         </form>

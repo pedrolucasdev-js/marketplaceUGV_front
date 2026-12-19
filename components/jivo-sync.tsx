@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { usePathname } from 'next/navigation';
-import { Clock, MessageSquare, X, ArrowRight } from 'lucide-react';
+import { TbClock, TbMessage, TbX, TbArrowRight } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import {
   syncJivoUserInfo,
@@ -172,7 +172,7 @@ export function JivoSync() {
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-[11px]">Chat de Atendimento</span>
             <span className="flex items-center text-slate-400 group-hover:text-rose-400 ml-1 transition-colors">
-              <X className="w-3 h-3" />
+              <TbX className="w-3 h-3" />
             </span>
           </button>
         </div>
@@ -187,7 +187,7 @@ export function JivoSync() {
             className="flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white shadow-xl shadow-indigo-600/30 border border-indigo-400/30 transition-all hover:scale-105 active:scale-95 cursor-pointer text-xs font-semibold group"
             title="Abrir chat de atendimento"
           >
-            <MessageSquare className="w-4 h-4 transition-transform group-hover:rotate-6" />
+            <TbMessage className="w-4 h-4 transition-transform group-hover:rotate-6" />
             <span className="hidden sm:inline">Suporte / Chat</span>
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           </button>
@@ -201,7 +201,7 @@ export function JivoSync() {
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
-                  <Clock className="w-4 h-4 animate-pulse" />
+                  <TbClock className="w-4 h-4 animate-pulse" />
                 </div>
                 <div>
                   <h4 className="text-xs font-bold text-white tracking-wide">
@@ -219,7 +219,7 @@ export function JivoSync() {
                 className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 title="Fechar aviso"
               >
-                <X className="w-3.5 h-3.5" />
+                <TbX className="w-3.5 h-3.5" />
               </button>
             </div>
 
@@ -233,9 +233,9 @@ export function JivoSync() {
                 onClick={handleReopen}
                 className="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
               >
-                <MessageSquare className="w-3.5 h-3.5" />
+                <TbMessage className="w-3.5 h-3.5" />
                 <span>Iniciar Novo Atendimento</span>
-                <ArrowRight className="w-3 h-3 ml-auto opacity-70" />
+                <TbArrowRight className="w-3 h-3 ml-auto opacity-70" />
               </button>
 
               <button

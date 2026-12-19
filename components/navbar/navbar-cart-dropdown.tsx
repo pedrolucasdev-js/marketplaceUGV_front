@@ -1,23 +1,20 @@
 'use client';
 
+import { cartStore } from '@/lib/cart-store';
+import { useCart } from '@/hooks/use-cart';
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import { ShoppingCart, X, Trash2, ArrowRight, Boxes } from 'lucide-react';
+import { TbShoppingCart, TbX, TbTrash, TbArrowRight, TbBoxMultiple } from 'react-icons/tb';
 import { resolveFileUrl } from '@/lib/api';
 import { useCurrency } from '@/context/currency-context';
-import type { NavCartItem } from './types';
 
 interface NavbarCartDropdownProps {
-  items: NavCartItem[];
-  count: number;
-  onRemoveItem?: (id: number) => void;
+  onItemRemoved?: () => void;
 }
 
-export function NavbarCartDropdown({
-  items,
-  count,
-  onRemoveItem,
-}: NavbarCartDropdownProps) {
+export function NavbarCartDropdown({ onItemRemoved }: NavbarCartDropdownProps) {
+  const { items, count, subtotal } = useCart();
+  const [error, setError] = useState<string | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const { formatDual } = useCurrency();
@@ -33,12 +30,17 @@ export function NavbarCartDropdown({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const totalBRL = items.reduce((acc, item) => {
-    const price = Number(item.product?.price) || 0;
-    return acc + price * (item.quantity || 1);
-  }, 0);
+  const cartPricing = formatDual(subtotal);
 
-  const cartPricing = formatDual(totalBRL);
+  const removeItem = (id: number) => {
+    try {
+      cartStore.remove([id]);
+      setError(null);
+      onItemRemoved?.();
+    } catch {
+      setError('Erro ao remover item do carrinho.');
+    }
+  };
 
   return (
     <div className="relative" ref={containerRef}>
@@ -50,7 +52,7 @@ export function NavbarCartDropdown({
         title="Abrir carrinho de compras"
       >
         <div className="relative">
-          <ShoppingCart className="w-4 h-4 text-indigo-600 dark:text-blue-400" />
+          <TbShoppingCart className="w-4 h-4 text-indigo-600 dark:text-blue-400" />
           {count > 0 && (
             <span className="absolute -top-2 -right-2 w-4 h-4 bg-indigo-600 dark:bg-blue-600 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-xs">
               {count}
@@ -60,7 +62,7 @@ export function NavbarCartDropdown({
         <div className="hidden xl:flex flex-col text-left text-[11px] leading-tight">
           <span className="text-[10px] text-slate-400 dark:text-zinc-500 font-semibold">Carrinho</span>
           <span className="font-extrabold text-slate-900 dark:text-zinc-200">
-            {totalBRL > 0 ? cartPricing.primary : 'Vazio'}
+            {items.length > 0 ? cartPricing.primary : 'Vazio'}
           </span>
         </div>
       </button>
@@ -70,7 +72,7 @@ export function NavbarCartDropdown({
         <div className="absolute right-0 top-12 w-80 sm:w-92 rounded-2xl bg-white dark:bg-[#12141c] border border-slate-200 dark:border-zinc-800 p-4 shadow-2xl z-50 animate-in fade-in slide-in-from-top-2 text-slate-900 dark:text-white">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
             <span className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-1.5">
-              <ShoppingCart className="w-4 h-4 text-indigo-600 dark:text-blue-400" />
+              <TbShoppingCart className="w-4 h-4 text-indigo-600 dark:text-blue-400" />
               Meu Carrinho ({count})
             </span>
             <button
@@ -79,15 +81,16 @@ export function NavbarCartDropdown({
               className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer"
               title="Fechar"
             >
-              <X className="w-4 h-4" />
+              <TbX className="w-4 h-4" />
             </button>
           </div>
 
           {/* Lista de Itens */}
           <div className="py-3 space-y-2.5 max-h-64 overflow-y-auto no-scrollbar">
+            {error && <p role="alert" className="px-4 py-2 text-xs text-rose-600 dark:text-rose-400">{error}</p>}
             {items.length === 0 ? (
               <div className="text-center py-6 text-xs text-slate-400 dark:text-zinc-500 space-y-2">
-                <ShoppingCart className="w-8 h-8 text-slate-300 dark:text-zinc-700 mx-auto" />
+                <TbShoppingCart className="w-8 h-8 text-slate-300 dark:text-zinc-700 mx-auto" />
                 <p>Seu carrinho está vazio no momento.</p>
               </div>
             ) : (
@@ -109,7 +112,7 @@ export function NavbarCartDropdown({
                           className="w-full h-full object-contain"
                         />
                       ) : (
-                        <Boxes className="w-4 h-4 text-slate-400" />
+                        <TbBoxMultiple className="w-4 h-4 text-slate-400" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -117,19 +120,17 @@ export function NavbarCartDropdown({
                         {item.product?.title}
                       </h4>
                       <span className="text-[11px] font-extrabold text-indigo-600 dark:text-emerald-400 block">
-                        {formatDual(item.product?.price || 0).primary}
+                        {item.quantity} × {formatDual(item.product.price).primary}
                       </span>
                     </div>
-                    {onRemoveItem && (
-                      <button
-                        type="button"
-                        onClick={() => onRemoveItem(item.product.item_id)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                        title="Remover"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeItem(item.product.item_id)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      aria-label="Remover item"
+                    >
+                      <TbTrash className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 );
               })
@@ -151,7 +152,7 @@ export function NavbarCartDropdown({
               className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-indigo-600/20 transition-all cursor-pointer"
             >
               <span>Finalizar Compra</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <TbArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>

@@ -6,3 +6,8 @@ export interface SidebarNavItem {
   icon: ComponentType<{ className?: string }>;
   badge?: string;
 }
+
+export interface SidebarNavSection {
+  label: string;
+  items: SidebarNavItem[];
+}

@@ -2,18 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import {
-  ArrowLeft,
-  Layout,
-  Save,
-  Check,
-  AlertCircle,
-  Loader2,
-  ExternalLink,
-  ShieldCheck,
-  Lock,
-} from 'lucide-react';
+import { AdminPageHeader, adminButton } from '@/components/admin/admin-page';
+import { TbArrowLeft, TbDeviceFloppy, TbCheck, TbAlertCircle, TbLoader2, TbExternalLink, TbShieldCheck, TbLock } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import {
   HeroLayoutMode,
@@ -22,6 +12,7 @@ import {
   getStoreHero,
   updateStoreHero,
   uploadImage,
+  uploadHeroMedia,
 } from '@/lib/api';
 import {
   HeroPreview,
@@ -32,11 +23,9 @@ import {
 } from '@/components/admin/hero';
 
 export default function AdminHeroPage() {
-  const router = useRouter();
   const { user, isAuthenticated, isLoading: isAuthLoading } = useAuth();
 
   // Estados principais da Hero
-  const [heroId, setHeroId] = useState<number>(1);
   const [title, setTitle] = useState<string>('Compre itens únicos para publicar no seu projeto.');
   const [subtitle, setSubtitle] = useState<string>(
     'Escolha produtos com estoque exclusivo e licença única para evitar cópias.'
@@ -59,11 +48,12 @@ export default function AdminHeroPage() {
 
   // Carrossel de Múltiplos Slides
   const [slides, setSlides] = useState<HeroSlideItem[]>([]);
-  const [activeSlideIndex, setActiveSlideIndex] = useState<number>(0);
+  const [previewSlideIndex, setPreviewSlideIndex] = useState<number | null>(null);
   const [enableMultiSlide, setEnableMultiSlide] = useState<boolean>(false);
 
   // Estados de Interface e Carregamento
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState<boolean>(false);
   const [isUploadingImage, setIsUploadingImage] = useState<boolean>(false);
@@ -81,44 +71,48 @@ export default function AdminHeroPage() {
 
   const isMasterUser = Boolean(user?.masterrole || user?.role === 'admin');
 
+  const isUploading = isUploadingBanner || isUploadingImage || uploadingSlideIndex !== null;
+  const editorDisabled = isAuthLoading || !isAuthenticated || !isMasterUser || isLoading || loadFailed;
+  const previewSlide = activeTab === 'slides' && previewSlideIndex !== null ? slides[previewSlideIndex] : undefined;
+
   // Carrega configuração da Hero do Backend
   useEffect(() => {
     async function loadHeroConfig() {
       setIsLoading(true);
+      setLoadFailed(false);
       try {
         const res = await getStoreHero();
-        if (res?.data) {
-          const data = res.data;
-          setHeroId(data.id || 1);
-          setTitle(data.title || '');
-          setSubtitle(data.subtitle || '');
-          setTag(data.tag || '');
-          setBadge(data.badge || '');
-          setButtonText(data.button_text || 'Ver exclusivos');
-          setButtonLink(data.button_link || '/client/produtos_view');
-          setSecondaryText(data.secondary_text || '');
-          setSecondaryLink(data.secondary_link || '');
-          setShowSecondaryButton(Boolean(data.secondary_text));
-          setLayoutMode(data.layout_mode || 'side_image');
-          setBannerUrl(data.banner_url || '');
-          setImageUrl(data.image_url || '/images/hero-wings.jpg');
-          setTextAlign(data.text_align || 'left');
-          setOverlayOpacity(typeof data.overlay_opacity === 'number' ? data.overlay_opacity : 60);
-          setIsActive(data.is_active !== undefined ? data.is_active : true);
+        if (!res?.success || !res.data) throw new Error('Configuração indisponível');
+        const data = res.data;
+        setTitle(data.title || '');
+        setSubtitle(data.subtitle || '');
+        setTag(data.tag || '');
+        setBadge(data.badge || '');
+        setButtonText(data.button_text || 'Ver exclusivos');
+        setButtonLink(data.button_link || '/client/produtos_view');
+        setSecondaryText(data.secondary_text || '');
+        setSecondaryLink(data.secondary_link || '');
+        setShowSecondaryButton(Boolean(data.secondary_text));
+        setLayoutMode(data.layout_mode || 'side_image');
+        setBannerUrl(data.banner_url || '');
+        setImageUrl(data.image_url || '/images/hero-wings.jpg');
+        setTextAlign(data.text_align || 'left');
+        setOverlayOpacity(typeof data.overlay_opacity === 'number' ? data.overlay_opacity : 60);
+        setIsActive(data.is_active !== undefined ? data.is_active : true);
 
-          if (data.slides_json) {
-            try {
-              const parsedSlides = JSON.parse(data.slides_json);
-              if (Array.isArray(parsedSlides) && parsedSlides.length > 0) {
-                setSlides(parsedSlides);
-                setEnableMultiSlide(true);
-              }
-            } catch {
-              setSlides([]);
+        if (data.slides_json) {
+          try {
+            const parsedSlides = JSON.parse(data.slides_json);
+            if (Array.isArray(parsedSlides) && parsedSlides.length > 0) {
+              setSlides(parsedSlides);
+              setEnableMultiSlide(true);
             }
+          } catch {
+            setSlides([]);
           }
         }
       } catch (err: unknown) {
+        setLoadFailed(true);
         console.error('Erro ao carregar Hero:', err);
       } finally {
         setIsLoading(false);
@@ -160,21 +154,28 @@ export default function AdminHeroPage() {
 
   // Upload de Imagem de Slide Específico por Arquivo
   const handleSlideImageUpload = async (index: number, file: File) => {
+    setPreviewSlideIndex(index);
     setUploadingSlideIndex(index);
     try {
-      const res = await uploadImage(file);
+      const res = await uploadHeroMedia(file);
       setSlides((prev) =>
-        prev.map((item, i) => (i === index ? { ...item, image: res.url } : item))
+        prev.map((item, i) => {
+          if (i !== index) return item;
+          return (item.layoutMode || layoutMode) === 'banner_background'
+            ? { ...item, image: res.url, banner: res.url }
+            : { ...item, image: res.url };
+        })
       );
-      showToast('success', `Foto do Slide #${index + 1} enviada com sucesso!`);
-    } catch {
-      showToast('error', 'Falha ao enviar arquivo do slide.');
+      showToast('success', `Arquivo do slide #${index + 1} enviado. Clique em Salvar Alterações para publicar.`);
+    } catch (error) {
+      showToast('error', error instanceof Error ? error.message : 'Falha ao enviar arquivo do slide.');
     } finally {
       setUploadingSlideIndex(null);
     }
   };
 
   const handleSave = async () => {
+    if (editorDisabled || isSaving || isUploading) return;
     if (!title.trim()) {
       showToast('error', 'O título principal da hero não pode ficar vazio.');
       return;
@@ -201,6 +202,7 @@ export default function AdminHeroPage() {
       };
 
       const res = await updateStoreHero(payload);
+      if (!res.success) throw new Error(res.message);
       showToast('success', res.message || 'Hero page da loja atualizada com sucesso!');
     } catch (err: unknown) {
       const error = err as { message?: string };
@@ -223,14 +225,14 @@ export default function AdminHeroPage() {
       buttonLink: '/client/produtos_view',
       secondaryText: 'Explorar',
       secondaryLink: '/client/produtos_view',
-      image: imageUrl || '/images/hero-wings.jpg',
+      image: layoutMode === 'banner_background' ? bannerUrl : imageUrl,
       badge: 'Exclusivo',
       layoutMode: layoutMode,
       textAlign: textAlign,
     };
     const updated = [...slides, newSlide];
     setSlides(updated);
-    setActiveSlideIndex(updated.length - 1);
+    setPreviewSlideIndex(updated.length - 1);
     setEnableMultiSlide(true);
     showToast('success', 'Novo slide adicionado!');
   };
@@ -239,9 +241,10 @@ export default function AdminHeroPage() {
   const handleRemoveSlide = (idx: number) => {
     const updated = slides.filter((_, i) => i !== idx);
     setSlides(updated);
-    if (activeSlideIndex >= updated.length) {
-      setActiveSlideIndex(Math.max(0, updated.length - 1));
-    }
+    setPreviewSlideIndex((current) => {
+      if (current === null || current === idx) return null;
+      return current > idx ? current - 1 : current;
+    });
     if (updated.length === 0) {
       setEnableMultiSlide(false);
     }
@@ -251,128 +254,113 @@ export default function AdminHeroPage() {
   if (!isAuthLoading && isAuthenticated && !isMasterUser) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 p-8 shadow-xl text-center space-y-5">
-          <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto shadow-inner">
-            <Lock className="w-8 h-8" />
+        <div className="max-w-md w-full bg-white rounded-xl border border-border p-8 shadow-xl text-center space-y-5">
+          <div className="w-16 h-16 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto shadow-inner">
+            <TbLock className="w-8 h-8" />
           </div>
           <div>
-            <h1 className="text-xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-xl font-semibold text-foreground tracking-tight">
               Acesso Exclusivo: Usuário Master
             </h1>
-            <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+            <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
               A personalização visual completa da Hero Page da loja exige permissão de{' '}
-              <strong className="text-slate-700">Master User (masterrole ativo)</strong>.
+              <strong className="text-foreground">Master User (masterrole ativo)</strong>.
             </p>
           </div>
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 text-left space-y-1.5">
-            <div className="flex items-center gap-1.5 text-slate-700 font-bold">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+          <div className="p-3.5 rounded-xl bg-muted/50 border border-border text-xs text-muted-foreground text-left space-y-1.5">
+            <div className="flex items-center gap-1.5 text-foreground font-semibold">
+              <TbShieldCheck className="w-4 h-4 text-emerald-600" />
               <span>Controle de Acesso Web Seguro</span>
             </div>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-muted-foreground">
               Solicite ao administrador da plataforma para habilitar a flag{' '}
               <code className="text-indigo-600 font-mono">masterrole: true</code> no seu cadastro.
             </p>
           </div>
-          <Link
-            href="/admin/dashboard"
-            className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Voltar ao Painel</span>
-          </Link>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-300">
+    <div className="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
       {/* Toast Feedback Flutuante */}
       {toast && (
         <div className="fixed top-6 right-6 z-50 animate-in slide-in-from-top-4 fade-in duration-200">
           <div
-            className={`px-4 py-3 rounded-2xl border text-xs font-bold shadow-2xl flex items-center gap-2.5 backdrop-blur-md ${
-              toast.type === 'success'
-                ? 'bg-emerald-500/90 text-white border-emerald-400'
-                : 'bg-rose-500/90 text-white border-rose-400'
-            }`}
+            className={`px-4 py-3 rounded-xl border text-xs font-semibold shadow-2xl flex items-center gap-2.5 backdrop-blur-md ${toast.type === 'success'
+              ? 'bg-emerald-500/90 text-white border-emerald-400'
+              : 'bg-rose-500/90 text-white border-rose-400'
+              }`}
           >
             {toast.type === 'success' ? (
-              <Check className="w-4 h-4 shrink-0" />
+              <TbCheck className="w-4 h-4 shrink-0" />
             ) : (
-              <AlertCircle className="w-4 h-4 shrink-0" />
+              <TbAlertCircle className="w-4 h-4 shrink-0" />
             )}
             <span>{toast.message}</span>
           </div>
         </div>
       )}
 
-      {/* Topo do Painel */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-        <div className="flex items-center gap-3.5">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                Editor da Hero Page da Loja
-              </h1>
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Personalize todo o destaque visual principal da loja: banner de fundo, imagem única no
-              canto, textos, botões e múltiplos slides.
-            </p>
-          </div>
-        </div>
+      <AdminPageHeader
+        title="Hero da loja"
+        description="Personalize o destaque principal da loja: banner de fundo, imagem no canto, textos, botões e slides."
+        actions={
+          <>
+            <Link href="/client/produtos_view" target="_blank" className={adminButton.secondary} title="Ver loja ao vivo em nova aba">
+              <TbExternalLink aria-hidden="true" className="size-3.5" />
+              Ver na loja
+            </Link>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={editorDisabled || isSaving || isUploading}
+              className={adminButton.primary}
+            >
+              {isSaving ? <TbLoader2 aria-hidden="true" className="size-3.5 animate-spin" /> : <TbDeviceFloppy aria-hidden="true" className="size-3.5" />}
+              Salvar alterações
+            </button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2.5 self-end md:self-auto">
-          <Link
-            href="/client/produtos_view"
-            target="_blank"
-            className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 hover:text-indigo-600 hover:bg-slate-50 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
-            title="Ver loja ao vivo em nova aba"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Ver na Loja</span>
-          </Link>
+      {loadFailed && (
+        <p role="alert" className="text-sm text-rose-700">
+          Não foi possível carregar a Hero Page. Recarregue a página para tentar novamente.
+        </p>
+      )}
 
-          <button
-            onClick={handleSave}
-            disabled={isSaving || isLoading}
-            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/25 flex items-center gap-2 cursor-pointer disabled:opacity-50 active:scale-95"
-          >
-            {isSaving ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Save className="w-4 h-4" />
-            )}
-            <span>Salvar Alterações</span>
-          </button>
-        </div>
-      </div>
+      {previewSlide && (
+        <button type="button" onClick={() => setPreviewSlideIndex(null)} className="text-sm font-semibold text-indigo-600">
+          Voltar à prévia do banner principal
+        </button>
+      )}
 
       {/* Hero Preview Interativo */}
       <HeroPreview
+        showText={previewSlide?.showText !== false}
         previewDevice={previewDevice}
         setPreviewDevice={setPreviewDevice}
-        layoutMode={layoutMode}
-        bannerUrl={bannerUrl}
-        imageUrl={imageUrl}
-        overlayOpacity={overlayOpacity}
-        textAlign={textAlign}
-        tag={tag}
-        badge={badge}
-        title={title}
-        subtitle={subtitle}
-        buttonText={buttonText}
-        buttonLink={buttonLink}
-        showSecondaryButton={showSecondaryButton}
-        secondaryText={secondaryText}
+        layoutMode={previewSlide?.layoutMode || layoutMode}
+        bannerUrl={previewSlide?.banner || previewSlide?.image || bannerUrl}
+        imageUrl={previewSlide?.image || imageUrl}
+        overlayOpacity={previewSlide?.overlayOpacity ?? overlayOpacity}
+        textAlign={previewSlide?.textAlign || textAlign}
+        tag={previewSlide ? previewSlide.tag || 'DESTAQUE' : tag}
+        badge={previewSlide?.badge || badge}
+        title={previewSlide?.title || title}
+        subtitle={previewSlide ? previewSlide.subtitle || '' : subtitle}
+        buttonText={previewSlide?.buttonText || buttonText}
+        buttonLink={previewSlide?.buttonLink || buttonLink}
+        showSecondaryButton={previewSlide ? Boolean(previewSlide.secondaryText && previewSlide.secondaryLink) : showSecondaryButton}
+        secondaryText={previewSlide ? previewSlide.secondaryText || '' : secondaryText}
       />
 
       {/* Painel de Abas e Configuração */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-6">
+      <fieldset disabled={editorDisabled || isSaving || isUploading} className="min-w-0 bg-card rounded-xl border border-border p-4 sm:p-6 shadow-xs space-y-6 disabled:opacity-70">
         {/* Navegação de Abas */}
-        <div className="flex items-center gap-2 border-b border-slate-100 pb-3 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-2 border-b border-border pb-3 overflow-x-auto no-scrollbar">
           {[
             { id: 'layout', label: '1. Layout & Mídia' },
             { id: 'content', label: '2. Textos & Mensagens' },
@@ -383,11 +371,10 @@ export default function AdminHeroPage() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id as typeof activeTab)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === tab.id
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-              }`}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${activeTab === tab.id
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                }`}
             >
               {tab.label}
             </button>
@@ -448,21 +435,12 @@ export default function AdminHeroPage() {
             setSlides={setSlides}
             onAddSlide={handleAddSlide}
             onRemoveSlide={handleRemoveSlide}
-            onPreviewSlide={(s, idx) => {
-              setTitle(s.title);
-              setSubtitle(s.subtitle || '');
-              setTag(s.tag || '');
-              setBadge(s.badge || '');
-              setButtonText(s.buttonText || 'Ver');
-              setButtonLink(s.buttonLink || '/client/produtos_view');
-              setImageUrl(s.image || imageUrl);
-              showToast('success', `Visualizando Slide #${idx + 1}`);
-            }}
+            onPreviewSlide={(_, idx) => setPreviewSlideIndex(idx)}
             uploadingSlideIndex={uploadingSlideIndex}
             onSlideImageUpload={handleSlideImageUpload}
           />
         )}
-      </div>
+      </fieldset>
     </div>
   );
 }

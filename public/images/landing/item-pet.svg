@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#065f46"/><stop offset="1" stop-color="#051411"/></radialGradient>
+    <radialGradient id="body" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#ecfdf5"/><stop offset=".5" stop-color="#6ee7b7"/><stop offset="1" stop-color="#047857"/></radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#34d399" stop-opacity=".45"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <circle cx="300" cy="300" r="230" fill="url(#glow)"/>
+  <ellipse cx="300" cy="490" rx="150" ry="28" fill="#000" opacity=".35"/>
+  <path d="M190 190 L170 90 L250 160 Z" fill="url(#body)" stroke="#064e3b" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M410 190 L430 90 L350 160 Z" fill="url(#body)" stroke="#064e3b" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M195 150 L185 110 L225 145Z" fill="#fda4af"/><path d="M405 150 L415 110 L375 145Z" fill="#fda4af"/>
+  <ellipse cx="300" cy="320" rx="170" ry="165" fill="url(#body)" stroke="#064e3b" stroke-width="4"/>
+  <ellipse cx="240" cy="300" rx="34" ry="42" fill="#052e16"/><ellipse cx="360" cy="300" rx="34" ry="42" fill="#052e16"/>
+  <circle cx="252" cy="285" r="12" fill="#fff"/><circle cx="372" cy="285" r="12" fill="#fff"/>
+  <circle cx="232" cy="315" r="6" fill="#fff" opacity=".7"/><circle cx="352" cy="315" r="6" fill="#fff" opacity=".7"/>
+  <path d="M285 355 Q300 368 315 355" stroke="#052e16" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <ellipse cx="200" cy="365" rx="22" ry="12" fill="#fda4af" opacity=".7"/><ellipse cx="400" cy="365" rx="22" ry="12" fill="#fda4af" opacity=".7"/>
+  <path d="M195 230 Q220 205 260 205" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".5" fill="none"/>
+  <g fill="#a7f3d0"><circle cx="120" cy="140" r="4"/><circle cx="490" cy="230" r="3"/><circle cx="470" cy="420" r="4"/><circle cx="110" cy="430" r="3"/></g>
+</svg>

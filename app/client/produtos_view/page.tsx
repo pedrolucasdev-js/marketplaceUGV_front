@@ -1,36 +1,22 @@
 'use client';
 
+import { cartStore } from '@/lib/cart-store';
+import { useCart } from '@/hooks/use-cart';
+import { HeroBannerMedia, HeroMedia } from '@/components/hero-media';
+import heroFrame from '@/components/hero-frame.module.css';
+
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Search,
-  ShoppingCart,
-  Check,
-  Plus,
-  X,
-  Loader2,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  LogOut,
-  Heart,
-  Globe,
-  MapPin,
-  Sparkles,
-  ShieldAlert,
-  Trash2,
-  Layers,
-  Currency,
-  DollarSign,
-  HelpCircle,
-  MessageSquare,
-} from 'lucide-react';
+import { TbSearch, TbShoppingCart, TbCheck, TbPlus, TbX, TbLoader2, TbChevronDown, TbChevronLeft, TbChevronRight, TbLogout2, TbHeart, TbWorld, TbMapPin, TbShieldExclamation, TbTrash, TbStack2, TbCurrency, TbCurrencyDollar, TbHelpCircle, TbMessage, TbTag } from 'react-icons/tb';
 import { openJivoChat } from '@/lib/jivo';
 import { useAuth } from '@/context/auth-context';
 import {
   Product,
   AssetType,
+  Category,
+  getCategories,
+  buildCategoryTree,
   getProducts,
   resolveFileUrl,
   getStoreHero,
@@ -40,13 +26,10 @@ import {
 import { useCurrency } from '@/context/currency-context';
 import { ProductCard } from '@/components/product/product-card';
 import { CreateProductModal } from '@/components/product/create-product-modal';
-import { EcommerceNavbar } from '@/components/ecommerce-navbar';
+import { CATEGORIES_LIST, EcommerceNavbar } from '@/components/ecommerce-navbar';
 
 
-export interface CartItem {
-  product: Product;
-  quantity: number;
-}
+const PAGE_SIZE = 28;
 
 export default function ProdutosViewPage() {
   const router = useRouter();
@@ -57,25 +40,62 @@ export default function ProdutosViewPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  // Estados de filtros
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedCategory, setSelectedCategory] = useState<AssetType | 'all'>('all');
-  const [creatorFilter, setCreatorFilter] = useState<'all' | 'mine'>('all');
+  const [total, setTotal] = useState(0);
+  const [refresh, setRefresh] = useState(0);
+  const [page, setPage] = useState(0);
 
-  // Carrinho e Favoritos (inicialização preguiçosa a partir do localStorage)
-  const [cartItems, setCartItems] = useState<CartItem[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const savedCart = localStorage.getItem('ugc_user_cart');
-      if (savedCart) {
-        const parsed = JSON.parse(savedCart);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((it: CartItem) => it?.product && Number(it.product.item_id) < 9000);
-        }
-      }
-    } catch { }
-    return [];
-  });
+  // Estados de filtros
+  const [searchQuery, updateSearchQuery] = useState<string>('');
+  const [selectedCategory, updateSelectedCategory] = useState('all');
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [creatorFilter, updateCreatorFilter] = useState<'all' | 'mine'>('all');
+
+  const setSearchQuery = (value: string) => {
+    updateSearchQuery(value);
+    if (value.trim() !== searchQuery.trim()) setPage(0);
+  };
+
+  const setSelectedCategory = (value: string) => {
+    updateSelectedCategory(value);
+    setPage(0);
+  };
+
+  const setCreatorFilter = (value: 'all' | 'mine') => {
+    updateCreatorFilter(value);
+    setPage(0);
+  };
+
+  useEffect(() => {
+    let active = true;
+    getCategories({ status: 'active' })
+      .then(({ data }) => {
+        if (active) setCategories(data);
+      })
+      .catch(() => {
+        // Os filtros por tipo continuam disponíveis se o cadastro estiver indisponível.
+      });
+    return () => { active = false; };
+  }, []);
+
+  // Categorias principais (do master) com as subcategorias (dos vendedores)
+  const categoryTree = buildCategoryTree(categories);
+  const registeredCategoryFilters = categoryTree.map((category) => ({
+    slug: `category:${category.category_id}`,
+    label: category.name,
+    icon: TbStack2,
+  }));
+  const selectedCategoryId = selectedCategory.startsWith('category:')
+    ? Number(selectedCategory.slice('category:'.length))
+    : null;
+  const activeRootCategory = selectedCategoryId
+    ? categoryTree.find(
+        (root) =>
+          root.category_id === selectedCategoryId ||
+          root.children.some((child) => child.category_id === selectedCategoryId)
+      ) ?? null
+    : null;
+
+  const { count: cartCount } = useCart();
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [favoriteIds, setFavoriteIds] = useState<number[]>(() => {
     if (typeof window === 'undefined') return [];
@@ -84,7 +104,7 @@ export default function ProdutosViewPage() {
       if (savedFavs) {
         const parsedFavs = JSON.parse(savedFavs);
         if (Array.isArray(parsedFavs)) {
-          return parsedFavs.filter((id: number) => Number(id) < 9000);
+          return parsedFavs.filter((id: number) => Number.isSafeInteger(id) && id > 0);
         }
       }
     } catch { }
@@ -111,118 +131,69 @@ export default function ProdutosViewPage() {
 
   const isCreatorOrAdmin = user?.role === 'creator' || user?.role === 'admin';
 
-  /*
-   * Puxa produtos reais do banco de dados Fastify
-   */
-  const fetchDbProducts = useCallback(async () => {
-    setIsLoading(true);
-    setApiError(null);
+  const search = searchQuery.trim();
+  const creatorId = creatorFilter === 'mine' ? user?.user_id : undefined;
 
-    try {
-      const params: Parameters<typeof getProducts>[0] = {
-        limit: 100,
-      };
-
-      if (creatorFilter === 'mine' && user?.user_id) {
-        params.creator_id = user.user_id;
-      }
-
-      if (selectedCategory !== 'all') {
-        params.asset_type = selectedCategory;
-      }
-
-      if (searchQuery.trim()) {
-        params.search = searchQuery.trim();
-      }
-
-      const res = await getProducts(params);
-      setDbProducts(res.data.products || []);
-    } catch {
-      setApiError('Banco de dados Fastify em modo de cache local.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [creatorFilter, selectedCategory, searchQuery, user]);
+  const fetchDbProducts = useCallback(() => {
+    setPage(0);
+    setRefresh((value) => value + 1);
+  }, []);
 
   useEffect(() => {
-    let isCancelled = false;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsLoading(true);
+      setApiError(null);
+      try {
+        const isRegisteredCategory = selectedCategory.startsWith('category:');
+        const res = await getProducts({
+          limit: PAGE_SIZE,
+          offset: page * PAGE_SIZE,
+          creator_id: creatorId,
+          asset_type: isRegisteredCategory || selectedCategory === 'all'
+            ? undefined
+            : selectedCategory as AssetType,
+          category_id: isRegisteredCategory ? Number(selectedCategory.slice('category:'.length)) : undefined,
+          search: search || undefined,
+        }, controller.signal);
 
-    const params: Parameters<typeof getProducts>[0] = { limit: 100 };
-    if (creatorFilter === 'mine' && user?.user_id) {
-      params.creator_id = user.user_id;
-    }
-    if (selectedCategory !== 'all') {
-      params.asset_type = selectedCategory;
-    }
-    if (searchQuery.trim()) {
-      params.search = searchQuery.trim();
-    }
-
-    getProducts(params)
-      .then((res) => {
-        if (!isCancelled) {
-          setDbProducts(res.data.products || []);
+        if (!controller.signal.aborted) {
+          setDbProducts(res.data.products);
+          setTotal(res.data.total);
         }
-      })
-      .catch(() => {
-        if (!isCancelled) {
-          setApiError('Banco de dados Fastify em modo de cache local.');
-        }
-      })
-      .finally(() => {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
-      });
-
-    // Carrega a configuração dinâmica da Hero Page definida pelo Master
-    getStoreHero()
-      .then((res) => {
-        if (!isCancelled && res?.data) {
-          setStoreHero(res.data);
-        }
-      })
-      .catch(() => { });
+      } catch {
+        if (!controller.signal.aborted) setApiError('Não foi possível carregar os produtos.');
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
+      }
+    }, search ? 300 : 0);
 
     return () => {
-      isCancelled = true;
+      window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [creatorFilter, selectedCategory, searchQuery, user]);
+  }, [creatorId, selectedCategory, search, page, refresh]);
 
-  // Salvar alterações do carrinho
-  const updateCart = (items: CartItem[]) => {
-    setCartItems(items);
-    localStorage.setItem('ugc_user_cart', JSON.stringify(items));
-  };
+  useEffect(() => {
+    let active = true;
+    getStoreHero()
+      .then((res) => {
+        if (active && res?.data) setStoreHero(res.data);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const handleAddToCart = (product: Product, e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
 
-    const existingIdx = cartItems.findIndex(
-      (it) => it.product.item_id === product.item_id
-    );
-
-    let updated: CartItem[];
-    if (existingIdx >= 0) {
-      updated = [...cartItems];
-      updated[existingIdx].quantity += 1;
-    } else {
-      updated = [{ product, quantity: 1 }, ...cartItems];
+    try {
+      cartStore.add(product);
+      showToast(`"${product.title}" adicionado ao carrinho!`);
+    } catch {
+      showToast('Erro ao adicionar ao carrinho.');
     }
-
-    updateCart(updated);
-    showToast(`"${product.title}" adicionado ao carrinho!`);
-  };
-
-  const handleRemoveFromCart = (productId: number, e?: React.MouseEvent) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    const updated = cartItems.filter((it) => it.product.item_id !== productId);
-    updateCart(updated);
-    showToast('Item removido do carrinho.');
   };
 
   const handleToggleFavorite = (productId: number, e: React.MouseEvent) => {
@@ -240,37 +211,6 @@ export default function ProdutosViewPage() {
       localStorage.setItem('ugc_favorites_ids', JSON.stringify(updated));
     } catch { }
   };
-
-  const allProducts = useMemo(() => {
-    return [...dbProducts];
-  }, [dbProducts]);
-
-  const filteredProducts = useMemo(() => {
-    let result = [...allProducts];
-
-    // Busca textual
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      result = result.filter(
-        (p) =>
-          p.title.toLowerCase().includes(q) ||
-          p.description?.toLowerCase().includes(q) ||
-          p.creator?.username.toLowerCase().includes(q)
-      );
-    }
-
-    // Categoria
-    if (selectedCategory !== 'all') {
-      result = result.filter((p) => p.asset_type === selectedCategory);
-    }
-
-    // Criador
-    if (creatorFilter === 'mine' && user?.user_id) {
-      result = result.filter((p) => p.creator_id === user.user_id);
-    }
-
-    return result;
-  }, [allProducts, searchQuery, selectedCategory, creatorFilter, user]);
 
   const defaultHeroSlides = [
     {
@@ -329,6 +269,7 @@ export default function ProdutosViewPage() {
     }
 
     const primarySlide = {
+      showText: true,
       tag: storeHero.tag || 'PRODUTOS EXCLUSIVOS',
       title: storeHero.title || 'Compre itens únicos para publicar no seu projeto.',
       subtitle: storeHero.subtitle || '',
@@ -351,6 +292,7 @@ export default function ProdutosViewPage() {
           return [
             primarySlide,
             ...parsed.map((s: HeroSlideItem) => ({
+              showText: s.showText !== false,
               tag: s.tag || 'DESTAQUE',
               title: s.title || primarySlide.title,
               subtitle: s.subtitle || '',
@@ -359,7 +301,7 @@ export default function ProdutosViewPage() {
               secondaryText: s.secondaryText || '',
               secondaryLink: s.secondaryLink || '',
               image: s.image || primarySlide.image,
-              banner: s.banner || primarySlide.banner,
+              banner: s.banner || s.image || primarySlide.banner,
               badge: s.badge || primarySlide.badge,
               layoutMode: s.layoutMode || primarySlide.layoutMode,
               textAlign: s.textAlign || primarySlide.textAlign,
@@ -373,14 +315,9 @@ export default function ProdutosViewPage() {
     return [primarySlide];
   }, [storeHero]);
 
-  const currentSlide = heroSlides[currentHeroSlide] || heroSlides[0];
-
-  // Cálculo total do carrinho
-  const cartTotalBRL = cartItems.reduce((acc, it) => {
-    const p = it.product;
-    const priceNum = Number(p.price) || 0;
-    return acc + priceNum * it.quantity;
-  }, 0);
+  const currentSlideIndex = currentHeroSlide < heroSlides.length ? currentHeroSlide : 0;
+  const currentSlide = heroSlides[currentSlideIndex];
+  const showSlideText = !('showText' in currentSlide) || currentSlide.showText !== false;
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#08090d] text-slate-900 dark:text-white flex flex-col font-sans antialiased selection:bg-indigo-500/20 selection:text-indigo-900 dark:selection:bg-[#0070f3]/30 transition-colors duration-200">
@@ -388,7 +325,7 @@ export default function ProdutosViewPage() {
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
           <div className="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-[#141620] border border-slate-700 dark:border-zinc-700/80 text-white text-xs font-semibold shadow-2xl flex items-center gap-2">
-            <Check className="w-4 h-4 text-emerald-400" />
+            <TbCheck className="w-4 h-4 text-emerald-400" />
             <span>{toastMessage}</span>
           </div>
         </div>
@@ -399,43 +336,48 @@ export default function ProdutosViewPage() {
         searchQuery={searchQuery}
         onSearchChange={(q) => setSearchQuery(q)}
         onSearchSubmit={() => fetchDbProducts()}
-        selectedCategory={selectedCategory}
-        onSelectCategory={(cat) => setSelectedCategory(cat as AssetType | 'all')}
-        cartItemsCount={cartItems.length}
-        cartItems={cartItems}
-        onRemoveFromCart={(id) => handleRemoveFromCart(id)}
+        selectedCategory={activeRootCategory ? `category:${activeRootCategory.category_id}` : selectedCategory}
+        categories={[...CATEGORIES_LIST, ...registeredCategoryFilters]}
+        onSelectCategory={setSelectedCategory}
+        onCartItemRemoved={() => showToast('Item removido do carrinho.')}
       />
 
       {/* =========================================================================
        * SEÇÃO HERO PAGE: DINÂMICA (BANNER ATRÁS OU IMAGEM ÚNICA NO CANTO)
        * ========================================================================= */}
       {storeHero?.is_active !== false && (
-        <section className="w-full max-w-[1580px] mx-auto px-4 sm:px-8 pt-8 pb-6 relative group/hero">
+        <section className={`${heroFrame.container} w-full max-w-[1580px] mx-auto px-4 sm:px-8 pt-8 pb-6 relative group/hero`}>
           <div className="absolute top-10 left-10 w-96 h-96 bg-blue-600/10 rounded-full blur-[120px] pointer-events-none" />
           <div className="absolute top-10 right-10 w-96 h-96 bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
 
           {heroSlides.length > 1 && (
             <button
               onClick={() =>
-                setCurrentHeroSlide((prev) => (prev === 0 ? heroSlides.length - 1 : prev - 1))
+                setCurrentHeroSlide((currentSlideIndex + heroSlides.length - 1) % heroSlides.length)
               }
-              className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#141620]/80 hover:bg-[#1f2230] border border-zinc-800 text-zinc-400 hover:text-white flex items-center justify-center transition-all z-20 cursor-pointer shadow-lg"
+              className="absolute left-2 sm:left-4 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-input/95 hover:bg-muted border border-border text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring flex items-center justify-center transition-all z-20 cursor-pointer shadow-lg"
               title="Slide anterior"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <TbChevronLeft className="w-4 h-4" />
+            </button>
+          )}
+
+          {heroSlides.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setCurrentHeroSlide((currentSlideIndex + 1) % heroSlides.length)}
+              className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-input/95 hover:bg-muted border border-border text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring flex items-center justify-center transition-all z-20 cursor-pointer shadow-lg"
+              aria-label="Próximo slide"
+            >
+              <TbChevronRight className="w-4 h-4" />
             </button>
           )}
 
           {/* MODO 1: BANNER ATRÁS (FULL BACKGROUND BANNER) */}
           {currentSlide.layoutMode === 'banner_background' ? (
-            <div className="relative rounded-3xl overflow-hidden min-h-[380px] sm:min-h-[460px] flex items-center p-6 sm:p-14 border border-zinc-800/80 shadow-2xl bg-zinc-950">
+            <div className={`${heroFrame.frame} flex items-center rounded-3xl border border-zinc-800/80 bg-zinc-950 shadow-2xl`}>
               {currentSlide.banner ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={resolveFileUrl(currentSlide.banner)}
-                  alt="Banner Hero"
-                  className="absolute inset-0 w-full h-full object-cover object-center"
-                />
+                <HeroBannerMedia src={currentSlide.banner} alt="Banner Hero" />
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-r from-blue-900 via-indigo-950 to-purple-950" />
               )}
@@ -443,14 +385,15 @@ export default function ProdutosViewPage() {
               {/* Máscara de opacidade personalizada */}
               <div
                 className="absolute inset-0 bg-black transition-opacity"
-                style={{ opacity: (currentSlide.overlayOpacity ?? 60) / 100 }}
+                style={{ opacity: showSlideText ? (currentSlide.overlayOpacity ?? 60) / 100 : 0 }}
               />
 
               <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/15 rounded-full blur-[140px] pointer-events-none" />
               <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-violet-500/15 rounded-full blur-[140px] pointer-events-none" />
 
               <div
-                className={`relative z-10 w-full max-w-3xl space-y-5 ${currentSlide.textAlign === 'center'
+                hidden={!showSlideText}
+                className={`${heroFrame.copy} relative z-10 w-full max-w-3xl ${currentSlide.textAlign === 'center'
                   ? 'mx-auto text-center items-center'
                   : currentSlide.textAlign === 'right'
                     ? 'ml-auto text-right items-end'
@@ -459,12 +402,12 @@ export default function ProdutosViewPage() {
               >
                 {currentSlide.tag && (
                   <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-300 text-[10px] font-bold tracking-wider uppercase backdrop-blur-md">
-                    <Sparkles className="w-3 h-3 text-blue-400" />
+                    <TbTag className="w-3 h-3 text-blue-400" />
                     <span>{currentSlide.tag}</span>
                   </div>
                 )}
 
-                <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.12] drop-shadow-xl">
+                <h1 className={`${heroFrame.title} font-black text-white tracking-tight drop-shadow-xl`}>
                   {currentSlide.title}
                 </h1>
 
@@ -475,7 +418,7 @@ export default function ProdutosViewPage() {
                 )}
 
                 <div
-                  className={`flex flex-wrap items-center gap-3.5 pt-2 ${currentSlide.textAlign === 'center'
+                  className={`flex flex-wrap items-center gap-2 ${currentSlide.textAlign === 'center'
                     ? 'justify-center'
                     : currentSlide.textAlign === 'right'
                       ? 'justify-end'
@@ -502,9 +445,10 @@ export default function ProdutosViewPage() {
             </div>
           ) : (
             /* MODO 2: IMAGEM ÚNICA NO CANTO (SIDE 3D CARD / CORNER IMAGE) */
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center px-4 sm:px-8">
+            <div className={`${heroFrame.frame} ${heroFrame.split} ${showSlideText ? '' : heroFrame.onlyMedia}`}>
               <div
-                className={`lg:col-span-7 space-y-5 ${currentSlide.textAlign === 'center'
+                hidden={!showSlideText}
+                className={`${heroFrame.copy} ${currentSlide.textAlign === 'center'
                   ? 'text-center'
                   : currentSlide.textAlign === 'right'
                     ? 'text-right'
@@ -512,24 +456,24 @@ export default function ProdutosViewPage() {
                   }`}
               >
                 {currentSlide.tag && (
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#131726] border border-blue-500/30 text-blue-400 text-[10px] font-bold tracking-wider uppercase">
-                    <Sparkles className="w-3 h-3" />
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 dark:bg-[#131726] dark:border-blue-500/30 dark:text-blue-400 text-[10px] font-bold tracking-wider uppercase">
+                    <TbTag className="w-3 h-3" />
                     <span>{currentSlide.tag}</span>
                   </div>
                 )}
 
-                <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-[1.12] max-w-xl">
+                <h1 className={`${heroFrame.title} max-w-xl font-black text-foreground tracking-tight`}>
                   {currentSlide.title}
                 </h1>
 
                 {currentSlide.subtitle && (
-                  <p className="text-xs sm:text-sm text-zinc-400 max-w-md leading-relaxed font-normal">
+                  <p className="text-xs sm:text-sm text-muted-foreground max-w-md leading-relaxed font-normal">
                     {currentSlide.subtitle}
                   </p>
                 )}
 
                 <div
-                  className={`flex flex-wrap items-center gap-3 pt-2 ${currentSlide.textAlign === 'center'
+                  className={`flex flex-wrap items-center gap-2 ${currentSlide.textAlign === 'center'
                     ? 'justify-center'
                     : currentSlide.textAlign === 'right'
                       ? 'justify-end'
@@ -546,7 +490,7 @@ export default function ProdutosViewPage() {
                   {currentSlide.secondaryText && (
                     <Link
                       href={currentSlide.secondaryLink || '/client/produtos_view'}
-                      className="px-6 py-3 rounded-xl bg-[#141620] hover:bg-[#1f2230] border border-zinc-800 text-zinc-300 text-xs sm:text-sm font-semibold transition-all cursor-pointer inline-flex items-center"
+                      className="px-6 py-3 rounded-xl bg-input hover:bg-muted border border-border text-foreground text-xs sm:text-sm font-semibold transition-all cursor-pointer inline-flex items-center"
                     >
                       {currentSlide.secondaryText}
                     </Link>
@@ -555,23 +499,20 @@ export default function ProdutosViewPage() {
               </div>
 
               {/* Lado Direito do Banner: Card 3D Glossy com Badge */}
-              <div className="lg:col-span-5 flex justify-center lg:justify-end">
-                <div className="relative w-full max-w-[420px] aspect-[4/3] rounded-3xl bg-[#10121a] border border-zinc-800/80 shadow-2xl p-6 flex items-center justify-center overflow-hidden group">
-                  <div className="absolute inset-0 bg-radial-gradient from-blue-500/10 via-transparent to-transparent opacity-80" />
+              <div className={`${heroFrame.media} relative overflow-hidden rounded-3xl border border-border bg-input p-3 shadow-xl dark:shadow-2xl group`}>
+                <div className="absolute inset-0 bg-radial-gradient from-blue-500/10 via-transparent to-transparent opacity-80" />
 
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={resolveFileUrl(currentSlide.image) || '/images/hero-wings.jpg'}
-                    alt="Destaque UGC"
-                    className="w-full h-full object-contain drop-shadow-2xl transition-transform duration-500 group-hover:scale-105"
-                  />
+                <HeroMedia
+                  src={currentSlide.image || '/images/hero-wings.jpg'}
+                  alt="Destaque UGC"
+                  className="w-full h-full object-contain drop-shadow-2xl transition-transform duration-500 group-hover:scale-105"
+                />
 
-                  {currentSlide.badge && (
-                    <div className="absolute bottom-4 right-4 px-3 py-1 rounded-lg bg-[#141622]/90 backdrop-blur-md border border-zinc-700/80 text-[10px] font-semibold text-zinc-200 shadow-md">
-                      {currentSlide.badge}
-                    </div>
-                  )}
-                </div>
+                {showSlideText && currentSlide.badge && (
+                  <div className="absolute bottom-4 right-4 px-3 py-1 rounded-lg bg-input/95 backdrop-blur-md border border-border text-[10px] font-semibold text-foreground shadow-md">
+                    {currentSlide.badge}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -583,7 +524,7 @@ export default function ProdutosViewPage() {
                 <button
                   key={idx}
                   onClick={() => setCurrentHeroSlide(idx)}
-                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${currentHeroSlide === idx ? 'w-6 bg-blue-500' : 'w-2 bg-zinc-700 hover:bg-zinc-500'
+                  className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${currentSlideIndex === idx ? 'w-6 bg-blue-500' : 'w-2 bg-muted-foreground hover:bg-foreground'
                     }`}
                   title={`Ir para slide ${idx + 1}`}
                 />
@@ -607,7 +548,7 @@ export default function ProdutosViewPage() {
           <div className="flex items-center gap-2.5 flex-wrap sm:flex-nowrap">
             {/* Input Pesquisar */}
             <div className="relative flex-1 sm:w-60">
-              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <TbSearch className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Pesquisar itens..."
@@ -621,7 +562,7 @@ export default function ProdutosViewPage() {
             <div className="relative">
               <select
                 value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value as AssetType | 'all')}
+                onChange={(e) => setSelectedCategory(e.target.value)}
                 className="h-9 pl-3 pr-8 rounded-xl bg-white dark:bg-[#12141c] border border-slate-300 dark:border-zinc-800 text-xs font-semibold text-slate-800 dark:text-zinc-200 appearance-none cursor-pointer focus:outline-none hover:border-slate-400 dark:hover:border-zinc-700 transition-colors shadow-2xs"
               >
                 <option value="all" className="dark:bg-zinc-900">Todas</option>
@@ -631,8 +572,26 @@ export default function ProdutosViewPage() {
                 <option value="accessory" className="dark:bg-zinc-900">Acessórios</option>
                 <option value="gear" className="dark:bg-zinc-900">Equipamentos & 3D</option>
                 <option value="other" className="dark:bg-zinc-900">Outros</option>
+                {categoryTree.map((root) =>
+                  root.children.length === 0 ? (
+                    <option key={root.category_id} value={`category:${root.category_id}`} className="dark:bg-zinc-900">
+                      {root.name}
+                    </option>
+                  ) : (
+                    <optgroup key={root.category_id} label={root.name} className="dark:bg-zinc-900">
+                      <option value={`category:${root.category_id}`} className="dark:bg-zinc-900">
+                        Todos em {root.name}
+                      </option>
+                      {root.children.map((child) => (
+                        <option key={child.category_id} value={`category:${child.category_id}`} className="dark:bg-zinc-900">
+                          {child.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )
+                )}
               </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <TbChevronDown className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
             {/* Botão de Ação Azul */}
@@ -641,7 +600,7 @@ export default function ProdutosViewPage() {
               className="w-9 h-9 rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-[#0070f3] dark:hover:bg-[#0060df] text-white flex items-center justify-center shrink-0 transition-all shadow-md shadow-indigo-600/20 dark:shadow-blue-600/20 cursor-pointer"
               title="Filtrar produtos"
             >
-              <Search className="w-4 h-4" />
+              <TbSearch className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -657,8 +616,30 @@ export default function ProdutosViewPage() {
               <option value="all" className="dark:bg-zinc-900">Todos os criadores</option>
               {isCreatorOrAdmin && <option value="mine" className="dark:bg-zinc-900">Meus Produtos</option>}
             </select>
-            <ChevronDown className="w-3 h-3 text-slate-400 dark:text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <TbChevronDown className="w-3 h-3 text-slate-400 dark:text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
+
+          {/* Subcategorias da categoria selecionada */}
+          {activeRootCategory && activeRootCategory.children.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              {[{ category_id: activeRootCategory.category_id, name: `Todos em ${activeRootCategory.name}` }, ...activeRootCategory.children].map((item) => {
+                const isActive = selectedCategoryId === item.category_id;
+                return (
+                  <button
+                    key={item.category_id}
+                    onClick={() => setSelectedCategory(`category:${item.category_id}`)}
+                    className={`h-8 px-3 rounded-lg text-[11px] font-semibold whitespace-nowrap border transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-indigo-600 border-indigo-600 text-white dark:bg-[#0070f3] dark:border-[#0070f3]'
+                        : 'bg-white dark:bg-[#141620] border-slate-300 dark:border-zinc-800/90 text-slate-700 dark:text-zinc-300 hover:border-slate-400 dark:hover:border-zinc-700'
+                    }`}
+                  >
+                    {item.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Limpar filtros */}
           {(selectedCategory !== 'all' || creatorFilter !== 'all' || searchQuery) && (
@@ -670,7 +651,7 @@ export default function ProdutosViewPage() {
               }}
               className="h-8 px-2.5 rounded-lg text-[11px] font-medium text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-zinc-800/60 transition-colors ml-auto flex items-center gap-1 cursor-pointer"
             >
-              <X className="w-3 h-3" />
+              <TbX className="w-3 h-3" />
               <span>Limpar filtros</span>
             </button>
           )}
@@ -681,20 +662,25 @@ export default function ProdutosViewPage() {
        * 5. GRADE DE PRODUTOS (7 Colunas no desktop, cards que respondem ao tema)
        * ========================================================================= */}
       <main className="w-full max-w-[1580px] mx-auto px-4 sm:px-8 pb-16 flex-1">
-        {isLoading && dbProducts.length === 0 ? (
+        {isLoading ? (
           <div className="min-h-[300px] flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-zinc-500">
-            <Loader2 className="w-8 h-8 animate-spin text-indigo-600 dark:text-[#0070f3]" />
+            <TbLoader2 className="w-8 h-8 animate-spin text-indigo-600 dark:text-[#0070f3]" />
             <span className="text-xs font-semibold">Carregando catálogo do Mercado...</span>
           </div>
-        ) : filteredProducts.length === 0 ? (
+        ) : apiError ? (
+          <div role="alert" className="py-16 text-center">
+            <p>{apiError}</p>
+            <button type="button" className="mt-3 underline" onClick={fetchDbProducts}>Tentar novamente</button>
+          </div>
+        ) : dbProducts.length === 0 ? (
           <div className="min-h-[300px] flex flex-col items-center justify-center text-center p-8 space-y-3">
-            <Layers className="w-10 h-10 text-slate-400 dark:text-zinc-600 mx-auto" />
+            <TbStack2 className="w-10 h-10 text-slate-400 dark:text-zinc-600 mx-auto" />
             <h3 className="text-base font-bold text-slate-900 dark:text-white">Nenhum item encontrado</h3>
             <p className="text-xs text-slate-500 dark:text-zinc-500">Tente buscar por outro termo ou limpe os filtros ativos.</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-3 sm:gap-4">
-            {filteredProducts.map((product) => (
+            {dbProducts.map((product) => (
               <ProductCard
                 key={product.item_id}
                 product={product}
@@ -707,6 +693,15 @@ export default function ProdutosViewPage() {
               />
             ))}
           </div>
+        )}
+        {!isLoading && !apiError && (page > 0 || total > PAGE_SIZE) && (
+          <nav aria-label="Paginação do catálogo" className="mt-6 flex items-center justify-center gap-4 text-sm">
+            <button type="button" disabled={page === 0} className="disabled:opacity-40"
+              onClick={() => setPage(page - 1)}>Anterior</button>
+            <span>Página {page + 1} de {Math.max(1, Math.ceil(total / PAGE_SIZE))}</span>
+            <button type="button" disabled={(page + 1) * PAGE_SIZE >= total} className="disabled:opacity-40"
+              onClick={() => setPage(page + 1)}>Próxima</button>
+          </nav>
         )}
       </main>
 
@@ -735,7 +730,7 @@ export default function ProdutosViewPage() {
                   onClick={() => setIsSidebarOpen(false)}
                   className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <TbX className="w-4 h-4" />
                 </button>
               </div>
 
@@ -753,9 +748,9 @@ export default function ProdutosViewPage() {
                   className="flex items-center justify-between px-3 py-2.5 rounded-xl text-zinc-300 hover:bg-zinc-800/60 hover:text-white transition-colors"
                 >
                   <span>Carrinho de Compras</span>
-                  {cartItems.length > 0 && (
+                  {cartCount > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">
-                      {cartItems.length}
+                      {cartCount}
                     </span>
                   )}
                 </Link>
@@ -784,7 +779,7 @@ export default function ProdutosViewPage() {
                   onClick={() => setIsSidebarOpen(false)}
                   className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-zinc-300 hover:bg-zinc-800/60 hover:text-white transition-colors"
                 >
-                  <HelpCircle className="w-4 h-4 text-blue-400" />
+                  <TbHelpCircle className="w-4 h-4 text-blue-400" />
                   <span>Central de Ajuda & FAQ</span>
                 </Link>
                 <button
@@ -794,7 +789,7 @@ export default function ProdutosViewPage() {
                   }}
                   className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-emerald-400 hover:bg-emerald-500/10 transition-colors text-left font-semibold cursor-pointer"
                 >
-                  <MessageSquare className="w-4 h-4 text-emerald-400" />
+                  <TbMessage className="w-4 h-4 text-emerald-400" />
                   <span>Suporte via Chat (Jivo)</span>
                 </button>
                 {isCreatorOrAdmin && (
@@ -868,7 +863,7 @@ export default function ProdutosViewPage() {
                     className="p-1.5 text-zinc-500 hover:text-red-400 rounded-lg hover:bg-zinc-800 transition-colors cursor-pointer"
                     title="Sair"
                   >
-                    <LogOut className="w-4 h-4" />
+                    <TbLogout2 className="w-4 h-4" />
                   </button>
                 </div>
               ) : (
@@ -911,14 +906,14 @@ export default function ProdutosViewPage() {
           <div className="relative w-full max-w-sm rounded-2xl bg-[#12141c] border border-zinc-800 p-5 shadow-2xl z-10 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <Globe className="w-4 h-4 text-blue-400" />
+                <TbWorld className="w-4 h-4 text-blue-400" />
                 Preferências de Moeda
               </h3>
               <button
                 onClick={() => setIsCurrencyModalOpen(false)}
                 className="text-zinc-400 hover:text-white"
               >
-                <X className="w-4 h-4" />
+                <TbX className="w-4 h-4" />
               </button>
             </div>
 
@@ -939,7 +934,7 @@ export default function ProdutosViewPage() {
                   }`}
               >
                 <span>Real Brasileiro (R$ - BRL)</span>
-                {currency === 'BRL' && <Check className="w-4 h-4 text-blue-400" />}
+                {currency === 'BRL' && <TbCheck className="w-4 h-4 text-blue-400" />}
               </button>
 
               <button
@@ -954,7 +949,7 @@ export default function ProdutosViewPage() {
                   }`}
               >
                 <span>Dólar Americano ($ - USD)</span>
-                {currency === 'USD' && <Check className="w-4 h-4 text-blue-400" />}
+                {currency === 'USD' && <TbCheck className="w-4 h-4 text-blue-400" />}
               </button>
             </div>
           </div>

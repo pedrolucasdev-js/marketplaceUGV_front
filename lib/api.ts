@@ -1,3 +1,5 @@
+import { startUploadTask, type UploadKind } from './upload-progress';
+
 export interface User {
   user_id: number;
   username: string;
@@ -67,7 +69,11 @@ export const API_BASE_URL =
  * Converte um caminho relativo de arquivo (/uploads/...) para URL absoluta com host da API
  */
 export function resolveFileUrl(url?: string | null): string {
+  url = url?.trim();
   if (!url) return '';
+  if (/^(?:https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)?\/?uploads\/images\//i.test(url)) {
+    return '/' + url.replace(/^(?:https?:\/\/[^/]+)?\//i, '');
+  }
   if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('blob:') || url.startsWith('data:')) {
     return url;
   }
@@ -82,17 +88,9 @@ export function getDownload3DUrl(
   options?: {
     fileIndex?: number;
     filename?: string;
-    token?: string;
   }
 ): string {
   const params = new URLSearchParams();
-  const token =
-    options?.token ||
-    (typeof window !== 'undefined' ? localStorage.getItem('ugc_auth_token') : null);
-
-  if (token) {
-    params.set('token', token);
-  }
   if (options?.fileIndex !== undefined) {
     params.set('fileIndex', String(options.fileIndex));
   }
@@ -131,7 +129,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       ...options,
       headers,
     });
-  } catch {
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
     const proxyUrl = endpoint.startsWith('/api')
       ? `/api/backend${endpoint.replace(/^\/api/, '')}`
       : `/api/backend${endpoint}`;
@@ -152,7 +151,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
   if (!response.ok) {
     if (response.status === 401 && typeof window !== 'undefined' &&
-        (endpoint === '/api/auth/me' || endpoint.startsWith('/api/chat/'))) {
+      (endpoint === '/api/auth/me' || endpoint.startsWith('/api/chat/'))) {
       const currentToken = localStorage.getItem('ugc_auth_token');
       if (currentToken && headers.get('Authorization') === `Bearer ${currentToken}`) {
         clearAuthSession();
@@ -193,16 +192,43 @@ export async function registerUser(payload: RegisterPayload): Promise<AuthApiRes
   });
 }
 
+const SENSITIVE_USER_FIELDS = [
+  'pix_key',
+  'bank_name',
+  'bank_agency',
+  'bank_account',
+  'bank_account_type',
+  'bank_holder_name',
+  'bank_holder_document',
+] as const;
+
+/**
+ * Cópia do usuário que pode ficar no navegador: sem chave Pix nem dados bancários.
+ * Esses dados continuam disponíveis em memória (vindos de /api/auth/me) enquanto a página está aberta.
+ */
+export function toStoredUser(user: User): User {
+  const copy: Record<string, unknown> = { ...user };
+  for (const field of SENSITIVE_USER_FIELDS) delete copy[field];
+  return copy as User;
+}
+
+/** Atributos dos cookies de sessão: `Secure` sempre que o site estiver em HTTPS. */
+export function sessionCookieAttributes(): string {
+  const secure = typeof window !== 'undefined' && window.location.protocol === 'https:' ? '; Secure' : '';
+  return `path=/; max-age=86400; SameSite=Lax${secure}`;
+}
+
 /**
  * Salva a sessão do usuário no localStorage e cookies
  */
 export function setAuthSession(authData: AuthSuccessData): void {
   if (typeof window === 'undefined') return;
+  const attrs = sessionCookieAttributes();
   localStorage.setItem('ugc_auth_token', authData.token);
-  localStorage.setItem('ugc_auth_user', JSON.stringify(authData.user));
-  document.cookie = `ugc_auth_token=${authData.token}; path=/; max-age=86400; SameSite=Lax`;
-  document.cookie = `ugc_auth_role=${authData.user.role}; path=/; max-age=86400; SameSite=Lax`;
-  document.cookie = `ugc_auth_masterrole=${authData.user.masterrole ? 'true' : 'false'}; path=/; max-age=86400; SameSite=Lax`;
+  localStorage.setItem('ugc_auth_user', JSON.stringify(toStoredUser(authData.user)));
+  document.cookie = `ugc_auth_token=${authData.token}; ${attrs}`;
+  document.cookie = `ugc_auth_role=${authData.user.role}; ${attrs}`;
+  document.cookie = `ugc_auth_masterrole=${authData.user.masterrole ? 'true' : 'false'}; ${attrs}`;
 }
 
 /**
@@ -220,6 +246,11 @@ export function getAuthSession(): { user: User | null; token: string | null } {
   if (userJson) {
     try {
       user = JSON.parse(userJson);
+      // Remove dados bancários gravados por versões anteriores do site.
+      if (user && SENSITIVE_USER_FIELDS.some((field) => field in user!)) {
+        user = toStoredUser(user);
+        localStorage.setItem('ugc_auth_user', JSON.stringify(user));
+      }
     } catch {
       user = null;
     }
@@ -244,8 +275,20 @@ export function clearAuthSession(): void {
  * MÓDULO DE CATEGORIAS (Tabela categories)
  * ========================================================================= */
 
+export interface CategoryRef {
+  category_id: number;
+  name: string;
+  slug: string;
+}
+
 export interface Category {
   category_id: number;
+  /** null = categoria principal (cadastrada pelo master); número = subcategoria. */
+  parent_id?: number | null;
+  parent?: CategoryRef | null;
+  created_by?: number | null;
+  created_by_username?: string | null;
+  children_count?: number;
   name: string;
   slug: string;
   asset_type: string;
@@ -260,7 +303,10 @@ export interface Category {
 export interface CreateCategoryPayload {
   name: string;
   slug?: string;
-  asset_type: string;
+  /** Informe para criar uma subcategoria. */
+  parent_id?: number | null;
+  /** Obrigatório só para categoria principal; a subcategoria herda da principal. */
+  asset_type?: string;
   description?: string | null;
   icon_url?: string | null;
   status?: string;
@@ -272,8 +318,11 @@ export async function getCategories(params?: {
   search?: string;
   asset_type?: string;
   status?: string;
+  /** "root" = só categorias principais; id = subcategorias dessa categoria. */
+  parent_id?: number | 'root';
 }): Promise<{ success: boolean; data: Category[] }> {
   const query = new URLSearchParams();
+  if (params?.parent_id !== undefined) query.set('parent_id', String(params.parent_id));
   if (params?.search) query.set('search', params.search);
   if (params?.asset_type) query.set('asset_type', params.asset_type);
   if (params?.status) query.set('status', params.status);
@@ -304,6 +353,26 @@ export async function updateCategory(
   });
 }
 
+/** Agrupa a lista plana em categorias principais com suas subcategorias. */
+export function buildCategoryTree(categories: Category[]): Array<Category & { children: Category[] }> {
+  const roots = categories
+    .filter((c) => !c.parent_id)
+    .map((c) => ({ ...c, children: [] as Category[] }));
+  const byId = new Map(roots.map((r) => [r.category_id, r]));
+  for (const c of categories) {
+    if (c.parent_id) byId.get(c.parent_id)?.children.push(c);
+  }
+  const byName = (a: Category, b: Category) => a.name.localeCompare(b.name, 'pt-BR');
+  roots.sort(byName).forEach((r) => r.children.sort(byName));
+  return roots;
+}
+
+/** Nome para exibição: "Cabeça › Chapéus". */
+export function categoryLabel(category?: Category | null): string {
+  if (!category) return '';
+  return category.parent ? `${category.parent.name} › ${category.name}` : category.name;
+}
+
 export async function deleteCategory(id: number): Promise<{ success: boolean; message: string }> {
   return request<{ success: boolean; message: string }>(`/api/categories/${id}`, {
     method: 'DELETE',
@@ -313,6 +382,76 @@ export async function deleteCategory(id: number): Promise<{ success: boolean; me
 /* =========================================================================
  * MÓDULO DE UPLOAD DE ARQUIVOS (Imagens e Modelos 3D Digitais)
  * ========================================================================= */
+
+/**
+ * Envia um FormData mostrando o andamento no painel global de envios
+ * (components/upload-progress-panel.tsx). Usa XMLHttpRequest porque o fetch
+ * não informa o progresso do envio. Quando o navegador termina de enviar,
+ * o servidor ainda valida os arquivos e passa o antivírus: essa espera
+ * aparece como etapa "verificando".
+ */
+function sendUpload<T>(endpoint: string, body: FormData, files: File[], kind: UploadKind): Promise<T> {
+  const task = startUploadTask(files, kind);
+
+  const send = (url: string) =>
+    new Promise<{ status: number; data: unknown }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', url);
+      const token = typeof window !== 'undefined' ? localStorage.getItem('ugc_auth_token') : null;
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+      xhr.upload.onprogress = (event) => {
+        task.progress(event.loaded, event.lengthComputable ? event.total : undefined);
+      };
+      xhr.upload.onload = () => task.scanning();
+      xhr.onload = () => {
+        let data: unknown = null;
+        try {
+          data = JSON.parse(xhr.responseText);
+        } catch {
+          data = null;
+        }
+        resolve({ status: xhr.status, data });
+      };
+      xhr.onerror = () => reject(new Error('network'));
+      xhr.send(body);
+    });
+
+  return (async () => {
+    let result: { status: number; data: unknown };
+    try {
+      try {
+        result = await send(`${API_BASE_URL}${endpoint}`);
+      } catch {
+        // Mesmo fallback do request(): tenta pelo proxy do Next.
+        result = await send(`/api/backend${endpoint.replace(/^\/api/, '')}`).catch(() => {
+          throw new Error(
+            'Não foi possível conectar ao servidor backend. Verifique se a API está rodando na porta 3333.'
+          );
+        });
+      }
+    } catch (error) {
+      task.fail(error instanceof Error ? error.message : 'Falha no envio.');
+      throw error;
+    }
+
+    const data = result.data as { message?: string; error?: unknown; details?: unknown } | null;
+    if (result.status < 200 || result.status >= 300) {
+      const message =
+        data?.message ||
+        (typeof data?.error === 'string' ? data.error : null) ||
+        'Ocorreu um erro ao processar a requisição.';
+      task.fail(message);
+      const error = new Error(message) as Error & { statusCode?: number; details?: unknown };
+      error.statusCode = result.status;
+      error.details = data?.details;
+      throw error;
+    }
+
+    task.done();
+    return data as T;
+  })();
+}
 
 export interface ImageUploadResult {
   url: string;
@@ -329,17 +468,36 @@ export interface Model3DUploadResult {
 }
 
 export async function uploadImage(file: File): Promise<ImageUploadResult> {
+  return uploadMedia(file, '/api/upload/image');
+}
+
+export async function uploadHeroMedia(file: File): Promise<ImageUploadResult> {
+  return uploadMedia(file, '/api/upload/hero-media');
+}
+
+export const MAX_PRODUCT_VIDEOS = 5;
+export const isProductVideo = (file: File) => /\.(mp4|webm)$/i.test(file.name);
+
+export async function uploadProductVideo(file: File): Promise<ImageUploadResult> {
+  if (!isProductVideo(file) || file.size > 20 * 1024 * 1024) {
+    throw new Error('Selecione um vídeo MP4 ou WebM de até 20 MB.');
+  }
+  return uploadMedia(file, '/api/upload/product-video');
+}
+
+async function uploadMedia(file: File, endpoint: string): Promise<ImageUploadResult> {
   const formData = new FormData();
   formData.append('file', file);
 
-  const res = await request<{
+  const res = await sendUpload<{
     success: boolean;
     data: ImageUploadResult;
     message: string;
-  }>('/api/upload/image', {
-    method: 'POST',
-    body: formData,
-  });
+  }>(endpoint, formData, [file], 'media');
+
+  if (!res?.success || !res.data?.url?.trim()) {
+    throw new Error(res?.message || 'O servidor não retornou a URL do arquivo enviado.');
+  }
 
   return res.data;
 }
@@ -347,48 +505,26 @@ export async function uploadImage(file: File): Promise<ImageUploadResult> {
 export async function uploadImages(files: File[]): Promise<ImageUploadResult[]> {
   if (!files || files.length === 0) return [];
 
-  try {
-    const formData = new FormData();
-    files.forEach((f) => formData.append('files', f));
-
-    const res = await request<{
-      success: boolean;
-      data: { images: ImageUploadResult[]; total: number };
-      message: string;
-    }>('/api/upload/images', {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (res.data?.images && res.data.images.length > 0) {
-      return res.data.images;
-    }
-  } catch {
-    // Fallback to sequential uploads
-  }
-
-  const results: ImageUploadResult[] = [];
-  for (const file of files) {
-    try {
-      const single = await uploadImage(file);
-      results.push(single);
-    } catch { }
-  }
-  return results;
+  const formData = new FormData();
+  files.forEach((file) => formData.append('files', file));
+  const response = await sendUpload<{ data: { images: ImageUploadResult[] } }>(
+    '/api/upload/images',
+    formData,
+    files,
+    'media'
+  );
+  return response.data.images;
 }
 
 export async function uploadModel3D(file: File): Promise<Model3DUploadResult> {
   const formData = new FormData();
   formData.append('file', file);
 
-  const res = await request<{
+  const res = await sendUpload<{
     success: boolean;
     data: Model3DUploadResult;
     message: string;
-  }>('/api/upload/model-3d', {
-    method: 'POST',
-    body: formData,
-  });
+  }>('/api/upload/model-3d', formData, [file], 'deliverable');
 
   return res.data;
 }
@@ -405,37 +541,38 @@ export interface Product3DFile {
 /**
  * Envia múltiplos arquivos 3D (formatos variados, pacotes e texturas)
  */
-export async function uploadModels3D(files: File[]): Promise<Product3DFile[]> {
-  if (!files || files.length === 0) return [];
+/** Texto para avisar o vendedor sobre os arquivos que o servidor retirou do pacote. */
+export function removedFilesMessage(removed: readonly string[]) {
+  const names = removed.map(name => name.split('/').pop() || name);
+  const shown = names.slice(0, 6).join(', ');
+  const rest = names.length > 6 ? ` e mais ${names.length - 6}` : '';
+  return `${removed.length} arquivo(s) em formato não aceito foram retirados do pacote (código, ZIPs internos ou backups): ${shown}${rest}. O restante foi enviado normalmente.`;
+}
 
-  try {
-    const formData = new FormData();
-    files.forEach((f) => formData.append('files', f));
+export async function uploadModels3D(
+  files: File[],
+  assetType?: AssetType,
+  onRemoved?: (removed: string[]) => void,
+): Promise<Product3DFile[]> {
+  if (files.length === 0) return [];
 
-    const res = await request<{
-      success: boolean;
-      data: { files: Product3DFile[]; total: number };
-      message: string;
-    }>('/api/upload/models-3d', {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (res.data?.files && res.data.files.length > 0) {
-      return res.data.files;
-    }
-  } catch {
-    // Fallback sequencial
-  }
-
-  const results: Product3DFile[] = [];
-  for (const file of files) {
-    try {
-      const single = await uploadModel3D(file);
-      results.push(single);
-    } catch { }
-  }
-  return results;
+  const formData = new FormData();
+  files.forEach((file) => formData.append('files', file));
+  const suffix = assetType ? '?' + new URLSearchParams({ asset_type: assetType }) : '';
+  const response = await sendUpload<{ data: { files: (Product3DFile & { removed_files?: string[] })[] } }>(
+    '/api/upload/models-3d' + suffix,
+    formData,
+    files,
+    'deliverable'
+  );
+  // A lista de removidos é só um aviso: não deve ir para os anexos do produto.
+  const removed = response.data.files.flatMap(file => file.removed_files ?? []);
+  if (removed.length) onRemoved?.(removed);
+  return response.data.files.map(file => {
+    const attachment: Product3DFile & { removed_files?: string[] } = { ...file };
+    delete attachment.removed_files;
+    return attachment;
+  });
 }
 
 /* =========================================================================
@@ -443,7 +580,7 @@ export async function uploadModels3D(files: File[]): Promise<Product3DFile[]> {
  * ========================================================================= */
 
 export type AssetType = 'hat' | 'shirt' | 'pants' | 'accessory' | 'gear' | 'other' | string;
-export type ProductStatus = 'draft' | 'pending_review' | 'published' | 'rejected' | 'archived';
+export type ProductStatus = 'draft' | 'pending_review' | 'published' | 'rejected' | 'archived' | 'reserved' | 'sold';
 
 export interface Product {
   item_id: number;
@@ -464,6 +601,7 @@ export interface Product {
   image_right_url?: string | null;
 
   preview_images?: string[] | string | null;
+  preview_videos?: string[] | null;
   model_3d_url?: string | null;
   model_3d_filename?: string | null;
   model_3d_format?: string | null;
@@ -531,6 +669,7 @@ export interface CreateProductPayload {
   image_left_url?: string | null;
   image_right_url?: string | null;
   preview_images?: string[] | string | null;
+  preview_videos?: string[] | null;
   model_3d_url?: string | null;
   model_3d_filename?: string | null;
   model_3d_format?: string | null;
@@ -542,7 +681,7 @@ export interface CreateProductPayload {
 
 export interface UpdateProductPayload extends Partial<CreateProductPayload> { }
 
-export async function getProducts(params?: ProductQueryParams): Promise<ProductListResponse> {
+export async function getProducts(params?: ProductQueryParams, signal?: AbortSignal): Promise<ProductListResponse> {
   const queryParams = new URLSearchParams();
 
   if (params) {
@@ -577,11 +716,32 @@ export async function getProducts(params?: ProductQueryParams): Promise<ProductL
 
   const queryString = queryParams.toString();
   const endpoint = `/api/products${queryString ? `?${queryString}` : ''}`;
-  return request<ProductListResponse>(endpoint, { method: 'GET' });
+  return request<ProductListResponse>(endpoint, { method: 'GET', signal });
 }
 
 export async function getProductById(id: number): Promise<SingleProductResponse> {
   return request<SingleProductResponse>(`/api/products/${id}`, { method: 'GET' });
+}
+
+async function getMyProducts(limit: number, offset: number, signal?: AbortSignal, search?: string): Promise<ProductListResponse> {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (search) query.set('search', search);
+  return request<ProductListResponse>(`/api/products/mine?${query}`, { method: 'GET', signal });
+}
+
+export async function listMyProducts(options: { signal?: AbortSignal; search?: string } = {}): Promise<Product[]> {
+  const { signal, search } = options;
+  const products: Product[] = [];
+  let page: ProductListResponse['data'];
+  do {
+    page = (await getMyProducts(100, products.length, signal, search)).data;
+    products.push(...page.products);
+  } while (page.products.length > 0 && products.length < page.total);
+  return products;
+}
+
+export async function getMyProductById(id: number, signal?: AbortSignal): Promise<SingleProductResponse> {
+  return request<SingleProductResponse>(`/api/products/mine/${id}`, { method: 'GET', signal });
 }
 
 export async function createProduct(payload: CreateProductPayload): Promise<SingleProductResponse> {
@@ -641,10 +801,10 @@ export interface OrderItem {
   order?: {
     order_id: number;
     transaction_code: string;
+    status?: string;
     buyer?: {
       user_id: number;
       username: string;
-      email: string;
       avatar_url?: string | null;
     } | null;
   } | null;
@@ -659,6 +819,7 @@ export interface Order {
   status: string;
   transaction_code: string;
   stripe_session_id?: string | null;
+  asaas_checkout_id?: string | null;
   stripe_payment_intent_id?: string | null;
   platform_fee?: number;
   refund_reason?: string | null;
@@ -685,6 +846,209 @@ export interface Notification {
  * Realiza o checkout do carrinho e cria o pedido no banco de dados,
  * notificando os vendedores automaticamente
  */
+type CheckoutItem = { product_id: number; quantity: number };
+
+export interface CheckoutQuote {
+  subtotal_cents: number;
+  fee_amount_cents: number;
+  /** Desconto do cupom (sai do valor dos produtos). */
+  discount_cents?: number;
+  coupon?: { code: string; description: string | null } | null;
+  /** Motivo de o cupom informado não valer (a cotação continua válida sem ele). */
+  coupon_error?: string | null;
+  total_cents: number;
+}
+
+export function getCheckoutQuote(items: CheckoutItem[], signal?: AbortSignal, couponCode?: string) {
+  return request<CheckoutQuote>('/api/settings/checkout-quote', {
+    method: 'POST',
+    body: JSON.stringify({ items, ...(couponCode ? { coupon_code: couponCode } : {}) }),
+    signal,
+  });
+}
+
+export function createAsaasCheckout(items: CheckoutItem[], expectedTotalCents: number, couponCode?: string) {
+  return request<{ url: string }>('/api/asaas/checkout', {
+    method: 'POST',
+    body: JSON.stringify({
+      items,
+      expected_total_cents: expectedTotalCents,
+      ...(couponCode ? { coupon_code: couponCode } : {}),
+    }),
+  });
+}
+
+/** Cliente voltou do Asaas sem pagar: encerra o checkout e devolve os itens à loja. */
+export function cancelAsaasOrder(orderId: number) {
+  return request<{ success: boolean; data: { cancelled: boolean } }>(`/api/asaas/orders/${orderId}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+/* =========================================================================
+ * SEGUIR VENDEDOR (com aprovação) — libera o chat
+ * ========================================================================= */
+
+export type FollowStatus = 'none' | 'pending' | 'accepted' | 'rejected' | 'unavailable';
+
+export interface FollowState {
+  status: FollowStatus;
+  requested_at: string | null;
+  /** Cliente recusado: data a partir da qual pode pedir de novo. */
+  retry_at: string | null;
+  can_message: boolean;
+  followers_count: number;
+}
+
+export function getFollowStatus(sellerId: number) {
+  return request<{ success: boolean; data: FollowState }>(`/api/follows/status/${sellerId}`, { method: 'GET' });
+}
+
+export function requestFollowSeller(sellerId: number, message?: string) {
+  return request<{ success: boolean; data: FollowState }>(`/api/follows/${sellerId}`, {
+    method: 'POST',
+    body: JSON.stringify({ message: message?.trim() || undefined }),
+  });
+}
+
+export function unfollowSeller(sellerId: number) {
+  return request<{ success: boolean; data: FollowState }>(`/api/follows/${sellerId}`, { method: 'DELETE' });
+}
+
+export interface PublicFollower {
+  user_id: number;
+  username: string;
+  avatar_url: string | null;
+  is_seller: boolean;
+  following_since: string;
+}
+
+export interface PublicFollowersPage {
+  total: number;
+  page: number;
+  page_size: number;
+  followers: PublicFollower[];
+}
+
+/** Seguidores aprovados exibidos no perfil público do vendedor. */
+export function getSellerPublicFollowers(sellerId: number, page = 1) {
+  return request<{ success: boolean; data: PublicFollowersPage }>(
+    `/api/follows/sellers/${sellerId}/followers?page=${page}`,
+    { method: 'GET' }
+  );
+}
+
+export type FollowerListStatus = 'pending' | 'accepted' | 'rejected' | 'blocked';
+export type FollowerAction = 'accept' | 'reject' | 'block' | 'unblock' | 'remove';
+
+export interface FollowerEntry {
+  follow_id: number;
+  status: FollowerListStatus;
+  message: string | null;
+  requested_at: string;
+  responded_at: string | null;
+  follower: {
+    user_id: number;
+    username: string;
+    avatar_url: string | null;
+    member_since: string;
+    account_status: string;
+    purchases_from_you: number;
+  };
+}
+
+export function getFollowers(status: FollowerListStatus) {
+  return request<{ success: boolean; data: FollowerEntry[] }>(`/api/follows/followers?status=${status}`, {
+    method: 'GET',
+  });
+}
+
+export function getPendingFollowersCount() {
+  return request<{ success: boolean; data: { pending: number } }>('/api/follows/followers/pending-count', {
+    method: 'GET',
+  });
+}
+
+export function respondToFollower(followerId: number, action: FollowerAction) {
+  return request<{ success: boolean; data: { status: string } }>(`/api/follows/followers/${followerId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ action }),
+  });
+}
+
+/* =========================================================================
+ * CUPONS DE DESCONTO (gestão exclusiva do Master)
+ * ========================================================================= */
+
+export interface Coupon {
+  coupon_id: number;
+  code: string;
+  description: string | null;
+  discount_type: 'percent' | 'fixed';
+  discount_value: number;
+  max_discount_cents: number | null;
+  min_order_cents: number;
+  max_uses: number | null;
+  max_uses_per_user: number;
+  starts_at: string | null;
+  expires_at: string | null;
+  is_active: boolean;
+  created_at: string;
+  uses: number;
+}
+
+export type CouponPayload = Partial<Omit<Coupon, 'coupon_id' | 'created_at' | 'uses'>>;
+
+export function getCoupons() {
+  return request<{ success: boolean; data: Coupon[] }>('/api/coupons', { method: 'GET' });
+}
+
+export function createCoupon(payload: CouponPayload) {
+  return request<{ success: boolean; data: Coupon; message: string }>('/api/coupons', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateCoupon(id: number, payload: CouponPayload) {
+  return request<{ success: boolean; data: Coupon; message: string }>(`/api/coupons/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCoupon(id: number) {
+  return request<{ success: boolean; message: string; data: { deleted: boolean; deactivated: boolean } }>(
+    `/api/coupons/${id}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function fetchPurchasedFile(productId: number, options?: { fileIndex?: number; filename?: string }) {
+  const token = window.localStorage.getItem('ugc_auth_token');
+  const url = getDownload3DUrl(productId, options);
+  const response = await fetch(url, { cache: 'no-store', headers: token ? { Authorization: 'Bearer ' + token } : {} });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.message || 'Não foi possível baixar este arquivo.');
+  }
+  const quotedName = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1];
+  return { blob: await response.blob(), filename: quotedName ? decodeURIComponent(quotedName) : options?.filename || 'entregavel' };
+}
+
+export async function downloadProductFile(productId: number) {
+  const { blob, filename } = await fetchPurchasedFile(productId);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function checkoutOrder(
   items: Array<{ product_id: number; quantity: number }>
 ): Promise<{ success: boolean; data: Order; message: string }> {
@@ -704,6 +1068,101 @@ export async function getMyOrders(): Promise<{ success: boolean; data: Order[] }
 /**
  * Consulta o histórico de vendas de produtos do criador autenticado
  */
+export type AsaasSellerFinance = { state: 'unconfigured' } | {
+  state: 'ready';
+  balance: number;
+  received: number;
+  pending: number;
+  pendingWithoutAmount: number;
+  updatedAt: string;
+};
+
+export function getAsaasSellerFinance(signal?: AbortSignal) {
+  return request<AsaasSellerFinance>('/api/asaas/seller-finance', { cache: 'no-store', signal });
+}
+
+export type WithdrawalStatus = 'requested' | 'processing' | 'done' | 'failed' | 'cancelled';
+
+export interface SellerWithdrawal {
+  id: number;
+  value: number;
+  status: WithdrawalStatus;
+  pixKey: string;
+  failureReason: string | null;
+  requestedAt: string;
+  completedAt: string | null;
+}
+
+export type PixKeyType = 'CPF' | 'CNPJ' | 'EMAIL' | 'PHONE' | 'EVP';
+export type WithdrawalDestination = 'pix_key' | 'account_holder';
+
+export interface SellerWithdrawalsData {
+  accountReady: boolean;
+  pixKey: { masked: string; type: PixKeyType } | null;
+  /** CPF/CNPJ do titular da conta Asaas, disponível como destino de saque. */
+  accountHolder: { masked: string; type: 'CPF' | 'CNPJ' } | null;
+  minValue: number;
+  totals: { withdrawn: number; inProgress: number };
+  withdrawals: SellerWithdrawal[];
+}
+
+/** Histórico de saques do vendedor (o servidor atualiza os pendentes junto ao Asaas). */
+export function getSellerWithdrawals(signal?: AbortSignal) {
+  return request<SellerWithdrawalsData>('/api/asaas/withdrawals', { cache: 'no-store', signal });
+}
+
+/** Pede um saque via Pix para a chave do perfil. Exige a senha da conta. */
+export function requestSellerWithdrawal(valueCents: number, password: string, destination: WithdrawalDestination) {
+  return request<{ success: boolean; data: SellerWithdrawal }>('/api/asaas/withdrawals', {
+    method: 'POST',
+    body: JSON.stringify({ value_cents: valueCents, password, destination }),
+  });
+}
+
+/** Cadastra ou troca a chave Pix de saque. Exige a senha da conta. */
+export function updateWithdrawalPixKey(pixKey: string, password: string) {
+  return request<{ success: boolean; data: { masked: string; type: PixKeyType } }>('/api/asaas/withdrawals/pix-key', {
+    method: 'PUT',
+    body: JSON.stringify({ pix_key: pixKey, password }),
+  });
+}
+
+export type PlatformFinancePeriod = '7d' | '30d' | '90d' | '365d' | 'all';
+
+export interface PlatformFinanceData {
+  period: PlatformFinancePeriod;
+  generatedAt: string;
+  mainAccountBalance: number | null;
+  totals: {
+    orders: number;
+    gross: number;
+    platformRevenue: number;
+    sellersShare: number;
+    averageTicket: number;
+    refunds: number;
+    refunded: number;
+    withdrawn: number;
+    activeSellers: number;
+  };
+  daily: { date: string; gross: number; platformRevenue: number }[];
+  sellers: {
+    sellerId: number;
+    username: string;
+    avatarUrl: string | null;
+    orders: number;
+    gross: number;
+    platformFee: number;
+    sellerAmount: number;
+    refunded: number;
+    withdrawn: number;
+  }[];
+}
+
+/** Resumo financeiro da plataforma (somente Master/admin). */
+export function getPlatformFinance(period: PlatformFinancePeriod, signal?: AbortSignal) {
+  return request<PlatformFinanceData>(`/api/asaas/platform-finance?period=${period}`, { cache: 'no-store', signal });
+}
+
 export async function getSellerSales(): Promise<{ success: boolean; data: OrderItem[] }> {
   return request<{ success: boolean; data: OrderItem[] }>('/api/orders/sales', {
     method: 'GET',
@@ -862,7 +1321,8 @@ export async function getSellerProfile(
 export interface ClientChatInfo {
   user_id: number;
   username: string;
-  email: string;
+  /** Visível apenas para o master. */
+  email?: string;
   avatar_url?: string | null;
   role: string;
   status: string;
@@ -889,7 +1349,7 @@ export async function getClientChatInfo(
 export interface PlatformSettingsData {
   id: number;
   setting_key: string;
-  fee_percentage: number;
+  fee_amount_cents: number;
   is_active: boolean;
   description?: string | null;
   updated_by_user_id?: number | null;
@@ -903,12 +1363,19 @@ export async function getPlatformSettings(): Promise<{ success: boolean; data: P
   });
 }
 
+/** Taxa fixa da plataforma em vigor (pública), cobrada do cliente uma vez por pedido. */
+export async function getPlatformFee(): Promise<{ success: boolean; data: { fee_amount_cents: number } }> {
+  return request<{ success: boolean; data: { fee_amount_cents: number } }>('/api/settings/fee', {
+    method: 'GET',
+  });
+}
+
 export async function updatePlatformSettings(
-  fee_percentage: number
+  fee_amount_cents: number
 ): Promise<{ success: boolean; data: PlatformSettingsData; message: string }> {
   return request<{ success: boolean; data: PlatformSettingsData; message: string }>('/api/settings', {
     method: 'PUT',
-    body: JSON.stringify({ fee_percentage }),
+    body: JSON.stringify({ fee_amount_cents }),
   });
 }
 
@@ -922,18 +1389,6 @@ export async function createSellerReview(
   return request<{ success: boolean; message: string; data: Review }>(`/api/auth/seller/${sellerId}/reviews`, {
     method: 'POST',
     body: JSON.stringify(payload),
-  });
-}
-
-/**
- * Consulta a chave pública da Stripe configurada no backend
- */
-export async function getStripeConfig(): Promise<{
-  success: boolean;
-  data: { publishableKey: string };
-}> {
-  return request<{ success: boolean; data: { publishableKey: string } }>('/api/stripe/config', {
-    method: 'GET',
   });
 }
 
@@ -980,12 +1435,12 @@ export async function verifyStripeSession(
 }
 
 /**
- * Solicita e processa o reembolso de um pedido via Stripe
+ * Solicita o reembolso no provedor que processou a compra.
  */
 export async function requestOrderRefund(payload: {
   order_id: number;
   reason: string;
-}): Promise<{
+}, provider: 'asaas' | 'stripe' = 'stripe'): Promise<{
   success: boolean;
   message: string;
   data: Order;
@@ -994,7 +1449,7 @@ export async function requestOrderRefund(payload: {
     success: boolean;
     message: string;
     data: Order;
-  }>('/api/stripe/refund', {
+  }>(`/api/${provider}/refund`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });
@@ -1014,8 +1469,19 @@ export async function markOrderDownloaded(
 }
 
 /**
- * Cria ou recupera a conta Stripe Connect e gera link de onboarding para criador
+ * Cria uma sessão Stripe Connect para o formulário de recebimento no perfil
  */
+export async function createStripeConnectAccountSession(): Promise<{ clientSecret: string; publishableKey: string }> {
+  const response = await request<{ success: boolean; data: { clientSecret: string; publishableKey: string } }>(
+    '/api/stripe/connect/account-session',
+    { method: 'POST', cache: 'no-store' }
+  );
+  if (!response?.success || !response.data?.clientSecret || !response.data.publishableKey) {
+    throw new Error('Não foi possível iniciar o cadastro de recebimento.');
+  }
+  return response.data;
+}
+
 export async function createStripeConnectAccount(): Promise<{
   success: boolean;
   message: string;
@@ -1029,6 +1495,45 @@ export async function createStripeConnectAccount(): Promise<{
     method: 'POST',
     body: JSON.stringify({}),
   });
+}
+
+export interface AsaasSellerStatus {
+  state: 'unconfigured' | 'initializing' | 'needs_support' | 'pending' | 'approved';
+  bankStatus?: string;
+  documents?: Array<{
+    id: string;
+    type?: string;
+    status: string;
+    description: string;
+    onboardingUrl: string | null;
+    upload: boolean;
+  }>;
+}
+
+export function getAsaasSellerStatus(signal?: AbortSignal) {
+  return request<AsaasSellerStatus>('/api/asaas/seller-account', { cache: 'no-store', signal });
+}
+
+export function createAsaasSellerAccount(data: {
+  name: string;
+  cpfCnpj: string;
+  mobilePhone: string;
+  incomeValue: number;
+  address: string;
+  addressNumber: string;
+  complement?: string;
+  province: string;
+  postalCode: string;
+  birthDate?: string;
+  companyType?: string;
+}) {
+  return request<AsaasSellerStatus>('/api/asaas/seller-account', { method: 'POST', body: JSON.stringify(data) });
+}
+
+export function uploadAsaasSellerDocument(id: string, file: File) {
+  const body = new FormData();
+  body.set('file', file);
+  return request<{ success: boolean }>('/api/asaas/seller-account/documents/' + encodeURIComponent(id), { method: 'POST', body });
 }
 
 export interface IStripeConnectStatusData {
@@ -1099,6 +1604,7 @@ export type HeroLayoutMode = 'side_image' | 'banner_background';
 export type HeroTextAlign = 'left' | 'center' | 'right';
 
 export interface HeroSlideItem {
+  showText?: boolean;
   tag?: string;
   title: string;
   subtitle?: string;
@@ -1309,8 +1815,8 @@ export async function updateBackendChatProposal(
   conversationId: string,
   proposalId: string,
   status: string
-): Promise<{ success: boolean; data: { updated: boolean }; message: string }> {
-  return request<{ success: boolean; data: { updated: boolean }; message: string }>(
+): Promise<{ success: boolean; data: { updated: boolean; status?: import('@/components/seller/chat/types').CustomOrderProposal['status'] }; message: string }> {
+  return request(
     `/api/chat/proposals/${conversationId}/${proposalId}`,
     {
       method: 'PATCH',
@@ -1328,6 +1834,16 @@ export async function deleteBackendChatConversation(
   );
 }
 
+export async function changeBackendChatProposal(
+  conversationId: string,
+  proposalId: string,
+  details?: import('@/components/seller/chat/types').CustomOrderProposal,
+): Promise<{ success: boolean }> {
+  return request(`/api/chat/proposals/${encodeURIComponent(conversationId)}/${encodeURIComponent(proposalId)}/details`, details
+    ? { method: 'PATCH', body: JSON.stringify(details) }
+    : { method: 'DELETE' });
+}
+
 
 
 
@@ -1342,9 +1858,66 @@ export async function startProposalCheckout(proposalId: string, stage: 'deposit'
   window.location.assign(response.data.url);
 }
 
+export async function verifyAsaasProposalPayment(proposalId: string, stage: 'deposit' | 'balance'): Promise<void> {
+  await request(`/api/chat/proposals/${encodeURIComponent(proposalId)}/verify-asaas/${stage}`, { method: 'POST' });
+}
+
 export async function verifyProposalCheckout(sessionId: string): Promise<void> {
   await request('/api/chat/proposals/verify-payment', {
     method: 'POST',
     body: JSON.stringify({ sessionId }),
   });
+}
+
+export type PartnerType = 'creator' | 'brand' | 'agency' | 'other';
+export type PartnershipStatus = 'new' | 'contacting' | 'approved' | 'rejected';
+
+export interface PartnershipRequest {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  message: string;
+  partner_type: PartnerType;
+  link: string | null;
+  status: PartnershipStatus;
+  admin_notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getPartnershipRequests(): Promise<PartnershipRequest[]> {
+  const response = await request<{ data: PartnershipRequest[] }>('/api/partnerships');
+  return response.data;
+}
+
+export async function updatePartnershipRequest(
+  id: number,
+  data: { status?: PartnershipStatus; admin_notes?: string | null },
+): Promise<PartnershipRequest> {
+  const response = await request<{ data: PartnershipRequest }>(`/api/partnerships/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+  return response.data;
+}
+
+export async function deletePartnershipRequest(id: number): Promise<void> {
+  const response = await request<{ success: boolean }>(`/api/partnerships/${id}`, { method: 'DELETE' });
+  if (!response?.success) throw new Error('O servidor não confirmou a exclusão da proposta.');
+}
+
+export async function submitPartnershipRequest(data: {
+  name: string;
+  email: string;
+  phone?: string;
+  message: string;
+  partner_type?: PartnerType;
+  link?: string;
+}): Promise<void> {
+  const response = await request<{ success: boolean }>('/api/partnerships', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+  if (!response?.success) throw new Error('O servidor não confirmou o envio da proposta.');
 }

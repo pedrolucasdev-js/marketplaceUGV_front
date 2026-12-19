@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Search, X } from 'lucide-react';
+import { TbSearch, TbX } from 'react-icons/tb';
 
 interface NavbarSearchProps {
   value: string;
@@ -36,7 +36,7 @@ export function NavbarSearch({
             className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors cursor-pointer mr-1"
             title="Limpar pesquisa"
           >
-            <X className="w-3.5 h-3.5" />
+            <TbX className="w-3.5 h-3.5" />
           </button>
         )}
 
@@ -44,7 +44,7 @@ export function NavbarSearch({
           type="submit"
           className="h-9 px-4 mr-1 rounded-xl bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shadow-indigo-600/20 shrink-0 cursor-pointer hover:bg-blue-600"
         >
-          <Search className="w-4 h-4" />
+          <TbSearch className="w-4 h-4" />
           <span className="hidden xl:inline">Buscar</span>
         </button>
       </div>

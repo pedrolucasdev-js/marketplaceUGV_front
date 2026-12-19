@@ -7,7 +7,9 @@ import { AuthProvider } from "@/context/auth-context";
 import { CurrencyProvider } from "@/context/currency-context";
 import { AppLayoutShell } from "@/components/app-layout-shell";
 import { CleanConsole } from "@/components/clean-console";
+import { ChatInboxProvider } from "@/components/seller/chat/chat-inbox";
 import { JivoSync } from "@/components/jivo-sync";
+import { UploadProgressPanel } from "@/components/upload-progress-panel";
 
 const geistSans = Geist({
   variable: "--font-sans",
@@ -20,7 +22,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Digital Marketplace | Plataforma de Vendas de Itens Digitais e Modelos 3D",
+  title: "Plataforma de Vendas de Itens Digitais e Modelos 3D",
   description: "Marketplace de modelos 3D e ativos digitais exclusivos. Compre e venda itens digitais com segurança e entrega imediata.",
 };
 
@@ -58,7 +60,10 @@ export default function RootLayout({
           <AuthProvider>
             <CurrencyProvider>
               <JivoSync />
-              <AppLayoutShell>{children}</AppLayoutShell>
+              <ChatInboxProvider>
+                <AppLayoutShell>{children}</AppLayoutShell>
+              </ChatInboxProvider>
+              <UploadProgressPanel />
             </CurrencyProvider>
           </AuthProvider>
         </ThemeProvider>

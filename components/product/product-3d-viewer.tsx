@@ -3,27 +3,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
-import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import {
-  RotateCcw,
-  Play,
-  Pause,
-  Grid,
-  Maximize2,
-  Minimize2,
-  Box,
-  Download,
-  AlertCircle,
-  Loader2,
-  Eye,
-  Layers,
-} from 'lucide-react';
-import { resolveFileUrl, getDownload3DUrl } from '@/lib/api';
+import { TbRotate2, TbPlayerPlay, TbPlayerPause, TbGridDots, TbArrowsMaximize, TbArrowsMinimize, TbBox, TbDownload, TbAlertCircle, TbLoader2, TbEye, TbStack2 } from 'react-icons/tb';
+import { archiveModelLabel, loadProductModel } from '@/lib/product-model-loader';
+import { applyTextureVariant, type TextureVariant } from '@/lib/texture-variants';
+import { TextureVariantPicker } from './texture-variant-picker';
+import type { Product3DFile } from '@/lib/api';
+import { resolveFileUrl, getDownload3DUrl, downloadProductFile } from '@/lib/api';
 
 interface Product3DViewerProps {
   modelUrl: string;
+  files?: readonly Product3DFile[];
   filename?: string | null;
   format?: string | null;
   productId?: number;
@@ -32,6 +21,7 @@ interface Product3DViewerProps {
 
 export function Product3DViewer({
   modelUrl,
+  files,
   filename,
   format,
   productId,
@@ -53,6 +43,16 @@ export function Product3DViewer({
   const [isWireframe, setIsWireframe] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  // Modelos encontrados dentro de um ZIP e o que está sendo exibido.
+  const [archiveEntries, setArchiveEntries] = useState<string[]>([]);
+  const [archiveEntry, setArchiveEntry] = useState<string | undefined>();
+  // Texturas alternativas do pacote (mesmo UV) que o cliente pode aplicar no modelo.
+  const [textureVariants, setTextureVariants] = useState<TextureVariant[]>([]);
+  const [activeTextureId, setActiveTextureId] = useState<string | null>(null);
+  const [hasOriginalTexture, setHasOriginalTexture] = useState(false);
+  const [isApplyingTexture, setIsApplyingTexture] = useState(false);
+  const textureFlipYRef = useRef(true);
+  const releaseTexturesRef = useRef<(() => void) | null>(null);
 
   // Determina o formato seguro
   const effectiveFormat = (
@@ -62,9 +62,24 @@ export function Product3DViewer({
     ''
   ).toLowerCase().trim();
 
-  const isRenderable = ['glb', 'gltf', 'obj', 'fbx'].includes(effectiveFormat);
+  const isRenderable = ['glb', 'gltf', 'obj', 'fbx', 'zip'].includes(effectiveFormat);
   const resolvedUrl = resolveFileUrl(modelUrl);
+
+  // Outro produto: volta ao primeiro modelo do pacote.
+  const [archiveUrl, setArchiveUrl] = useState(resolvedUrl);
+  if (archiveUrl !== resolvedUrl) {
+    setArchiveUrl(resolvedUrl);
+    setArchiveEntries([]);
+    setArchiveEntry(undefined);
+  }
   const downloadUrl = productId ? getDownload3DUrl(productId) : resolvedUrl;
+  const handleDownload = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!productId) return;
+    event.preventDefault();
+    void downloadProductFile(productId).catch(error => {
+      window.alert(error instanceof Error ? error.message : 'Não foi possível baixar o modelo.');
+    });
+  };
 
   useEffect(() => {
     if (!isRenderable || !containerRef.current || !resolvedUrl) {
@@ -78,6 +93,8 @@ export function Product3DViewer({
     setIsLoading(true);
     setLoadingProgress(0);
     setErrorMsg(null);
+    setTextureVariants([]);
+    setActiveTextureId(null);
 
     // 1. Scene setup
     const scene = new THREE.Scene();
@@ -200,62 +217,30 @@ export function Product3DViewer({
       controls.update();
     };
 
-    if (effectiveFormat === 'glb' || effectiveFormat === 'gltf') {
-      const loader = new GLTFLoader();
-      loader.load(
-        resolvedUrl,
-        (gltf) => {
-          handleModelLoaded(gltf.scene);
-        },
-        (xhr) => {
-          if (xhr.total > 0) {
-            setLoadingProgress(Math.round((xhr.loaded / xhr.total) * 100));
-          }
-        },
-        (err) => {
-          if (isDisposed) return;
-          setIsLoading(false);
-          setErrorMsg('Falha ao renderizar arquivo 3D GLB/GLTF. O modelo pode estar corrompido.');
+    void loadProductModel(resolvedUrl, effectiveFormat, files, event => {
+      if (!isDisposed && event.total > 0) setLoadingProgress(Math.round(event.loaded / event.total * 100));
+    }, productId, {
+      entry: archiveEntry,
+      onEntries: entries => {
+        if (isDisposed) return;
+        setArchiveEntries(current => current.join('\n') === entries.join('\n') ? current : entries);
+      },
+      onTextureVariants: (variants, info) => {
+        if (isDisposed) {
+          info.release();
+          return;
         }
-      );
-    } else if (effectiveFormat === 'obj') {
-      const loader = new OBJLoader();
-      loader.load(
-        resolvedUrl,
-        (obj) => {
-          handleModelLoaded(obj);
-        },
-        (xhr) => {
-          if (xhr.total > 0) {
-            setLoadingProgress(Math.round((xhr.loaded / xhr.total) * 100));
-          }
-        },
-        (err) => {
-          if (isDisposed) return;
-          setIsLoading(false);
-          setErrorMsg('Falha ao carregar malha OBJ.');
-        }
-      );
-    } else if (effectiveFormat === 'fbx') {
-      const loader = new FBXLoader();
-      loader.load(
-        resolvedUrl,
-        (fbx) => {
-          if (isDisposed) return;
-          handleModelLoaded(fbx);
-        },
-        (xhr) => {
-          if (xhr.total > 0) {
-            setLoadingProgress(Math.round((xhr.loaded / xhr.total) * 100));
-          }
-        },
-        (err) => {
-          if (isDisposed) return;
-          setIsLoading(false);
-          setErrorMsg('Falha ao carregar modelo FBX.');
-        }
-      );
-    }
+        releaseTexturesRef.current = info.release;
+        textureFlipYRef.current = info.flipY;
+        setTextureVariants(variants);
+        setActiveTextureId(info.activeId ?? null);
+        setHasOriginalTexture(!info.activeId);
+      },
+    }).then(handleModelLoaded, error => {
+      if (isDisposed) return;
+      setIsLoading(false);
+      setErrorMsg(error instanceof Error ? error.message : 'Falha ao carregar o modelo 3D.');
+    });
 
     // 8. Animation Loop
     const animate = () => {
@@ -280,6 +265,8 @@ export function Product3DViewer({
     return () => {
       isDisposed = true;
       window.removeEventListener('resize', handleResize);
+      releaseTexturesRef.current?.();
+      releaseTexturesRef.current = null;
 
       if (animFrameIdRef.current) {
         cancelAnimationFrame(animFrameIdRef.current);
@@ -311,7 +298,22 @@ export function Product3DViewer({
         container.removeChild(renderer.domElement);
       }
     };
-  }, [resolvedUrl, effectiveFormat, isRenderable]);
+  }, [resolvedUrl, effectiveFormat, isRenderable, files, productId, archiveEntry]);
+
+  const handleSelectTexture = (variant: TextureVariant | null) => {
+    if (variant?.entry) {
+      // Outro item do pacote: recarrega com o modelo e a textura dele.
+      setArchiveEntry(variant.entry);
+      return;
+    }
+    const object = currentObjectRef.current;
+    if (!object) return;
+    setIsApplyingTexture(true);
+    applyTextureVariant(object, variant, { flipY: textureFlipYRef.current })
+      .then(() => setActiveTextureId(variant?.id ?? null))
+      .catch(() => setErrorMsg('Não foi possível aplicar esta textura.'))
+      .finally(() => setIsApplyingTexture(false));
+  };
 
   // Atualiza autoRotate
   useEffect(() => {
@@ -364,7 +366,7 @@ export function Product3DViewer({
         className={`w-full aspect-square bg-[#0c0d14] rounded-3xl border border-zinc-800 flex flex-col items-center justify-center p-6 text-center text-white relative overflow-hidden ${className}`}
       >
         <div className="w-20 h-20 rounded-2xl bg-indigo-950/60 border border-indigo-700/50 flex items-center justify-center mb-4 text-[#00a2ff] shadow-lg shadow-indigo-950/40 animate-pulse">
-          <Box className="w-10 h-10" />
+          <TbBox className="w-10 h-10" />
         </div>
 
         <span className="px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-400 text-[11px] font-bold uppercase tracking-wider mb-2 border border-indigo-500/20">
@@ -383,10 +385,11 @@ export function Product3DViewer({
         {downloadUrl && (
           <a
             href={downloadUrl}
+            onClick={handleDownload}
             download
             className="px-5 py-2.5 rounded-xl bg-[#00a2ff] hover:bg-[#008fe6] text-white text-xs font-bold transition-all shadow-md flex items-center gap-2 cursor-pointer"
           >
-            <Download className="w-4 h-4" />
+            <TbDownload className="w-4 h-4" />
             <span>Baixar Arquivo 3D Original</span>
           </a>
         )}
@@ -409,7 +412,7 @@ export function Product3DViewer({
       {/* Loading Overlay */}
       {isLoading && (
         <div className="absolute inset-0 bg-[#0b0c12]/90 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center z-20">
-          <Loader2 className="w-10 h-10 text-[#00a2ff] animate-spin mb-3" />
+          <TbLoader2 className="w-10 h-10 text-[#00a2ff] animate-spin mb-3" />
           <p className="text-xs font-bold text-white mb-1">
             Carregando Modelo 3D...
           </p>
@@ -422,16 +425,17 @@ export function Product3DViewer({
       {/* Error Overlay */}
       {errorMsg && (
         <div className="absolute inset-0 bg-[#0b0c12]/90 flex flex-col items-center justify-center p-6 text-center z-20">
-          <AlertCircle className="w-10 h-10 text-rose-500 mb-3" />
+          <TbAlertCircle className="w-10 h-10 text-rose-500 mb-3" />
           <p className="text-xs font-bold text-white mb-1">Não foi possível exibir o modelo 3D</p>
           <p className="text-[11px] text-zinc-400 max-w-xs mb-4">{errorMsg}</p>
           {downloadUrl && (
             <a
               href={downloadUrl}
+              onClick={handleDownload}
               download
               className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold flex items-center gap-1.5"
             >
-              <Download className="w-3.5 h-3.5" />
+              <TbDownload className="w-3.5 h-3.5" />
               <span>Baixar arquivo 3D</span>
             </a>
           )}
@@ -445,6 +449,22 @@ export function Product3DViewer({
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="uppercase">{effectiveFormat} 3D Live</span>
           </div>
+          {archiveEntries.length > 1 && !textureVariants.some(variant => variant.entry) && (
+            <select
+              value={archiveEntry ?? archiveEntries[0]}
+              onChange={event => setArchiveEntry(event.target.value)}
+              disabled={isLoading}
+              title={`${archiveEntries.length} modelos neste pacote`}
+              aria-label="Modelo exibido"
+              className="max-w-[11rem] px-3 py-1 rounded-full bg-black/70 backdrop-blur-md border border-zinc-700/60 text-white text-[11px] font-bold cursor-pointer focus:outline-none focus:border-[#00a2ff] disabled:opacity-60"
+            >
+              {archiveEntries.map(entry => (
+                <option key={entry} value={entry} className="bg-zinc-900">
+                  {archiveModelLabel(entry)}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 pointer-events-auto">
@@ -455,7 +475,7 @@ export function Product3DViewer({
             title="Resetar Posição da Câmera"
             className="p-2 rounded-xl bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white backdrop-blur-md border border-zinc-700/60 transition-colors cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <TbRotate2 className="w-3.5 h-3.5" />
           </button>
 
           {/* Botão Auto-Rotate */}
@@ -469,7 +489,7 @@ export function Product3DViewer({
                 : 'bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white border-zinc-700/60'
             }`}
           >
-            {isAutoRotating ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            {isAutoRotating ? <TbPlayerPause className="w-3.5 h-3.5" /> : <TbPlayerPlay className="w-3.5 h-3.5" />}
           </button>
 
           {/* Botão Wireframe */}
@@ -483,7 +503,7 @@ export function Product3DViewer({
                 : 'bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white border-zinc-700/60'
             }`}
           >
-            <Layers className="w-3.5 h-3.5" />
+            <TbStack2 className="w-3.5 h-3.5" />
           </button>
 
           {/* Botão Grid Chão */}
@@ -497,7 +517,7 @@ export function Product3DViewer({
                 : 'bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white border-zinc-700/60'
             }`}
           >
-            <Grid className="w-3.5 h-3.5" />
+            <TbGridDots className="w-3.5 h-3.5" />
           </button>
 
           {/* Botão Fullscreen */}
@@ -507,10 +527,23 @@ export function Product3DViewer({
             title={isFullscreen ? 'Sair de Tela Cheia' : 'Tela Cheia'}
             className="p-2 rounded-xl bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white backdrop-blur-md border border-zinc-700/60 transition-colors cursor-pointer"
           >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            {isFullscreen ? <TbArrowsMinimize className="w-3.5 h-3.5" /> : <TbArrowsMaximize className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
+
+      {/* Variações de textura */}
+      {textureVariants.length > 1 && !isLoading && !errorMsg && (
+        <div className="absolute bottom-12 left-3 right-3 z-10">
+          <TextureVariantPicker
+            variants={textureVariants}
+            activeId={activeTextureId}
+            showOriginal={hasOriginalTexture}
+            disabled={isApplyingTexture}
+            onSelect={handleSelectTexture}
+          />
+        </div>
+      )}
 
       {/* Dica de Interação no Rodapé */}
       <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[10px] text-zinc-400 pointer-events-none z-10">
@@ -521,10 +554,11 @@ export function Product3DViewer({
         {downloadUrl && (
           <a
             href={downloadUrl}
+            onClick={handleDownload}
             download
             className="pointer-events-auto px-3 py-1 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
           >
-            <Download className="w-3 h-3 text-[#00a2ff]" />
+            <TbDownload className="w-3 h-3 text-[#00a2ff]" />
             <span>Baixar 3D</span>
           </a>
         )}

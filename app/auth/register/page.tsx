@@ -3,26 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  User,
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  ArrowRight,
-  Loader2,
-  AlertCircle,
-  CheckCircle2,
-  Sparkles,
-  Gamepad2,
-  ShoppingBag,
-  Palette,
-  Image as ImageIcon,
-  HelpCircle,
-  Upload,
-  Camera,
-  Trash2,
-} from 'lucide-react';
+import { TbUser, TbMail, TbLock, TbEye, TbEyeOff, TbArrowRight, TbLoader2, TbAlertCircle, TbCircleCheck, TbDeviceGamepad2, TbShoppingBag, TbPalette, TbPhoto as ImageIcon, TbHelpCircle, TbUpload, TbCamera, TbTrash } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import { uploadImage, resolveFileUrl } from '@/lib/api';
 
@@ -75,8 +56,8 @@ export default function RegisterPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setErrorMessage('A senha deve conter no mínimo 6 caracteres.');
+    if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
+      setErrorMessage('Use uma senha com pelo menos 8 caracteres e até 72 bytes.');
       return;
     }
 
@@ -134,37 +115,24 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="min-h-screen w-full flex bg-slate-50 text-slate-900 relative overflow-hidden py-10">
-      {/* Luzes de fundo decorativas suaves em tons claros */}
-      <div className="absolute top-[-15%] right-[-10%] w-[500px] h-[500px] rounded-full bg-violet-200/35 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-15%] left-[-10%] w-[500px] h-[500px] rounded-full bg-indigo-200/35 blur-[120px] pointer-events-none" />
-
+    <main className="min-h-screen w-full flex bg-black relative overflow-hidden py-10">
       <div className="flex-1 flex flex-col justify-center items-center px-4 sm:px-6 lg:px-8 z-10">
         <div className="w-full max-w-xl">
-          {/* Logo e cabeçalho */}
           <div className="text-center mb-8">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-indigo-400 hover:text-indigo-600 transition-colors mb-4 shadow-xs"
-            >
-              <span>UGC Marketplace</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            </Link>
-
-            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+            <h1 className="text-3xl font-extrabold text-white tracking-tight sm:text-4xl">
               Crie sua Conta no Marketplace
             </h1>
-            <p className="mt-2 text-sm text-slate-500 max-w-md mx-auto">
+            <p className="mt-2 text-sm text-white max-w-md mx-auto">
               Junte-se à maior comunidade de criadores e compradores de modelos 3D e itens digitais.
             </p>
           </div>
 
           {/* Card do Formulário */}
-          <div className="bg-white rounded-3xl p-6 sm:p-9 border border-slate-200/90 shadow-xl shadow-slate-200/50">
+          <div className="bg-[#232527] rounded-3xl p-6 sm:p-9 ">
             {/* Mensagem de Erro */}
             {errorMessage && (
               <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-start gap-3 animate-in fade-in duration-200">
-                <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                <TbAlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
                 <div className="flex-1 leading-relaxed font-medium">{errorMessage}</div>
               </div>
             )}
@@ -172,7 +140,7 @@ export default function RegisterPage() {
             {/* Mensagem de Sucesso */}
             {successMessage && (
               <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-start gap-3 animate-in fade-in duration-200">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <TbCircleCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
                 <div className="flex-1 leading-relaxed font-medium">{successMessage}</div>
               </div>
             )}
@@ -180,22 +148,23 @@ export default function RegisterPage() {
             <form onSubmit={handleSubmit} className="space-y-6">
               {/* Seletor de Tipo de Perfil (Role) */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2.5">
+                <label className="block text-xs font-semibold text-white uppercase tracking-wider mb-2.5">
                   Como você quer usar a plataforma?
                 </label>
+
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setRole('buyer')}
                     className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${role === 'buyer'
-                      ? 'border-indigo-600 bg-indigo-50/80 shadow-xs'
+                      ? 'border-violet-600 bg-white '
                       : 'border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300'
                       }`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <ShoppingBag
-                          className={`w-4 h-4 ${role === 'buyer' ? 'text-indigo-600 font-bold' : 'text-slate-400'
+                        <TbShoppingBag
+                          className={`w-4 h-4 ${role === 'buyer' ? 'text-indigo-600 font-bold' : 'text-black'
                             }`}
                         />
                         <span className={`text-sm font-bold ${role === 'buyer' ? 'text-indigo-900' : 'text-slate-800'}`}>
@@ -206,7 +175,7 @@ export default function RegisterPage() {
                         <span className="w-2 h-2 rounded-full bg-indigo-600" />
                       )}
                     </div>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-black">
                       Adquirir modelos 3D, cosméticos e ativos digitais exclusivos.
                     </p>
                   </button>
@@ -215,14 +184,14 @@ export default function RegisterPage() {
                     type="button"
                     onClick={() => setRole('creator')}
                     className={`p-3.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${role === 'creator'
-                      ? 'border-violet-600 bg-violet-50/80 shadow-xs'
+                      ? 'border-violet-600 bg-white'
                       : 'border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300'
                       }`}
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <Palette
-                          className={`w-4 h-4 ${role === 'creator' ? 'text-violet-600 font-bold' : 'text-slate-400'
+                        <TbPalette
+                          className={`w-4 h-4 ${role === 'creator' ? 'text-violet-600 font-bold' : 'text-black'
                             }`}
                         />
                         <span className={`text-sm font-bold ${role === 'creator' ? 'text-violet-900' : 'text-slate-800'}`}>
@@ -233,10 +202,11 @@ export default function RegisterPage() {
                         <span className="w-2 h-2 rounded-full bg-violet-600" />
                       )}
                     </div>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-black">
                       Publicar modelos 3D, ver relatórios de vendas e faturar.
                     </p>
                   </button>
+
                 </div>
               </div>
 
@@ -245,13 +215,13 @@ export default function RegisterPage() {
                 <div>
                   <label
                     htmlFor="username"
-                    className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2"
+                    className="block text-xs font-semibold text-white uppercase tracking-wider mb-2"
                   >
                     Nome de Usuário *
                   </label>
                   <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <User className="w-4 h-4" />
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-white">
+                      <TbUser className="w-4 h-4" />
                     </div>
                     <input
                       id="username"
@@ -267,7 +237,7 @@ export default function RegisterPage() {
                       className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
                     />
                   </div>
-                  <span className="text-[11px] text-slate-500 mt-1 block">
+                  <span className="text-[11px] text-white mt-1 block">
                     Mínimo 3 caracteres (sem espaços)
                   </span>
                 </div>
@@ -275,13 +245,13 @@ export default function RegisterPage() {
                 <div>
                   <label
                     htmlFor="email"
-                    className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2"
+                    className="block text-xs font-semibold text-white uppercase tracking-wider mb-2"
                   >
                     E-mail *
                   </label>
                   <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <Mail className="w-4 h-4" />
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-white">
+                      <TbMail className="w-4 h-4" />
                     </div>
                     <input
                       id="email"
@@ -295,43 +265,118 @@ export default function RegisterPage() {
                       className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
                     />
                   </div>
-                  <span className="text-[11px] text-slate-500 mt-1 block">
+                  <span className="text-[11px] text-white mt-1 block">
                     Usado para confirmações e login
                   </span>
                 </div>
               </div>
 
-              {/* Campos Opcionais de Contato / Identificação */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <label
-                      htmlFor="robloxUserId"
-                      className="block text-xs font-semibold text-slate-700 uppercase tracking-wider"
-                    >
-                      ID / Contato Externo <span className="text-slate-400 font-normal lowercase">(opcional)</span>
-                    </label>
-                  </div>
+                  <label
+                    htmlFor="password"
+                    className="block text-xs font-semibold text-white uppercase tracking-wider mb-2"
+                  >
+                    Senha *
+                  </label>
                   <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <Gamepad2 className="w-4 h-4" />
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-white">
+                      <TbLock className="w-4 h-4" />
                     </div>
                     <input
-                      id="robloxUserId"
-                      type="text"
-                      maxLength={50}
-                      value={robloxUserId}
-                      onChange={(e) => setRobloxUserId(e.target.value)}
-                      placeholder="Ex: @seu_perfil ou ID"
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••••••"
+                      autoComplete="new-password"
                       disabled={isLoading}
-                      className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      tabIndex={-1}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-white hover:text-slate-600 transition-colors cursor-pointer"
+                    >
+                      {showPassword ? <TbEyeOff className="w-4 h-4" /> : <TbEye className="w-4 h-4" />}
+                    </button>
                   </div>
+
+                  {/* Barra de força da senha */}
+                  {password && (
+                    <div className="mt-2">
+                      <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden flex gap-1">
+                        <div
+                          className={`h-full transition-all duration-300 rounded-full ${strengthScore <= 1
+                            ? 'w-1/3 bg-rose-500'
+                            : strengthScore <= 3
+                              ? 'w-2/3 bg-amber-500'
+                              : 'w-full bg-emerald-500'
+                            }`}
+                        />
+                      </div>
+                      <span className="text-[10px] text-white mt-1 block font-medium">
+                        {strengthScore <= 1
+                          ? 'Senha fraca'
+                          : strengthScore <= 3
+                            ? 'Senha razoável'
+                            : 'Senha excelente'}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-                    Foto de Perfil <span className="text-slate-400 font-normal lowercase">(por arquivo, opcional)</span>
+                  <label
+                    htmlFor="confirmPassword"
+                    className="block text-xs font-semibold text-white uppercase tracking-wider mb-2"
+                  >
+                    Confirmar Senha *
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-white">
+                      <TbLock className="w-4 h-4" />
+                    </div>
+                    <input
+                      id="confirmPassword"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="••••••••••••"
+                      autoComplete="new-password"
+                      disabled={isLoading}
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      tabIndex={-1}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-white hover:text-slate-600 transition-colors cursor-pointer"
+                    >
+                      {showConfirmPassword ? (
+                        <TbEyeOff className="w-4 h-4" />
+                      ) : (
+                        <TbEye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {confirmPassword && password !== confirmPassword && (
+                    <span className="text-[11px] text-rose-600 mt-1 block font-medium">
+                      As senhas não coincidem
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Campos Opcionais de Contato / Identificação */}
+              <div className="flex grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold text-white uppercase tracking-wider mb-2">
+                    Foto de Perfil <span className="text-white font-normal lowercase">(por arquivo, opcional)</span>
                   </label>
 
                   {avatarUrl ? (
@@ -346,7 +391,7 @@ export default function RegisterPage() {
                         <span className="text-[11px] font-bold text-emerald-600 block">
                           ✓ Foto Carregada
                         </span>
-                        <span className="text-[10px] text-slate-400 truncate block">
+                        <span className="text-[10px] text-white truncate block">
                           Pronta para o cadastro
                         </span>
                       </div>
@@ -379,10 +424,10 @@ export default function RegisterPage() {
                           type="button"
                           onClick={() => setAvatarUrl('')}
                           disabled={isUploadingAvatar || isLoading}
-                          className="p-1 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                          className="p-1 rounded-lg text-white hover:text-red-500 hover:bg-red-50 transition-colors"
                           title="Remover foto"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <TbTrash className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
@@ -393,13 +438,13 @@ export default function RegisterPage() {
                     >
                       {isUploadingAvatar ? (
                         <>
-                          <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+                          <TbLoader2 className="w-4 h-4 animate-spin text-indigo-600" />
                           <span>Enviando arquivo de imagem...</span>
                         </>
                       ) : (
                         <>
-                          <Camera className="w-4 h-4 text-slate-400 group-hover:text-indigo-600" />
-                          <span>Escolher Foto do Computador (PNG, JPG)</span>
+                          <TbCamera className="w-4 h-4 text-white group-hover:text-indigo-600" />
+                          <span className='text-white'>Escolher Foto do Computador (PNG, JPG)</span>
                         </>
                       )}
                       <input
@@ -428,108 +473,6 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              {/* Senhas */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="password"
-                    className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2"
-                  >
-                    Senha *
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <Lock className="w-4 h-4" />
-                    </div>
-                    <input
-                      id="password"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      minLength={6}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••••••"
-                      autoComplete="new-password"
-                      disabled={isLoading}
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      tabIndex={-1}
-                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-
-                  {/* Barra de força da senha */}
-                  {password && (
-                    <div className="mt-2">
-                      <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden flex gap-1">
-                        <div
-                          className={`h-full transition-all duration-300 rounded-full ${strengthScore <= 1
-                            ? 'w-1/3 bg-rose-500'
-                            : strengthScore <= 3
-                              ? 'w-2/3 bg-amber-500'
-                              : 'w-full bg-emerald-500'
-                            }`}
-                        />
-                      </div>
-                      <span className="text-[10px] text-slate-500 mt-1 block font-medium">
-                        {strengthScore <= 1
-                          ? 'Senha fraca'
-                          : strengthScore <= 3
-                            ? 'Senha razoável'
-                            : 'Senha excelente'}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="confirmPassword"
-                    className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2"
-                  >
-                    Confirmar Senha *
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <Lock className="w-4 h-4" />
-                    </div>
-                    <input
-                      id="confirmPassword"
-                      type={showConfirmPassword ? 'text' : 'password'}
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="••••••••••••"
-                      autoComplete="new-password"
-                      disabled={isLoading}
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all disabled:opacity-60"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      tabIndex={-1}
-                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                    >
-                      {showConfirmPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                  {confirmPassword && password !== confirmPassword && (
-                    <span className="text-[11px] text-rose-600 mt-1 block font-medium">
-                      As senhas não coincidem
-                    </span>
-                  )}
-                </div>
-              </div>
-
               {/* Termos de Serviço */}
               <div className="pt-2">
                 <label className="flex items-start gap-3 cursor-pointer select-none">
@@ -540,7 +483,7 @@ export default function RegisterPage() {
                     onChange={(e) => setAcceptTerms(e.target.checked)}
                     className="w-4 h-4 mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 focus:ring-offset-white"
                   />
-                  <span className="text-xs text-slate-600 leading-relaxed">
+                  <span className="text-xs text-white leading-relaxed">
                     Li e concordo com os{' '}
                     <a
                       href="#"
@@ -565,13 +508,13 @@ export default function RegisterPage() {
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <TbLoader2 className="w-4 h-4 animate-spin" />
                     <span>Criando sua conta...</span>
                   </>
                 ) : (
                   <>
                     <span>Concluir Cadastro e Acessar</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <TbArrowRight className="w-4 h-4" />
                   </>
                 )}
               </button>
@@ -583,7 +526,7 @@ export default function RegisterPage() {
                 <div className="w-full border-t border-slate-200" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-white px-3 text-slate-400 font-semibold">Já possui uma conta?</span>
+                <span className="bg-white px-3 text-black rounded-3xl font-semibold">Já possui uma conta?</span>
               </div>
             </div>
 
@@ -593,14 +536,9 @@ export default function RegisterPage() {
               className="w-full py-3 px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-sm font-semibold transition-all flex items-center justify-center gap-2 text-center shadow-xs"
             >
               <span>Fazer login com conta existente</span>
-              <Sparkles className="w-4 h-4 text-indigo-600" />
             </Link>
           </div>
 
-          {/* Rodapé */}
-          <div className="mt-8 text-center text-xs text-slate-500 font-medium">
-            Cadastre-se com segurança • Sincronização direta com a API do Marketplace Fastify
-          </div>
         </div>
       </div>
     </main>

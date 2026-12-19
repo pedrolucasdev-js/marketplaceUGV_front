@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ShoppingCart, Heart, Box, Check, Image as ImageIcon } from 'lucide-react';
+import { TbHeart, TbBox, TbPhoto as ImageIcon } from 'react-icons/tb';
 import { Product, resolveFileUrl } from '@/lib/api';
 import { useCurrency } from '@/context/currency-context';
 import { useTheme } from '@/context/theme-context';
 import { VerifiedBadge, ProductPlaceholder } from './product-icons';
+import { modelAttachments } from '@/lib/product-model-loader';
 import { ProductCard3DViewer } from './product-card-3d-viewer';
 
 interface ProductCardProps {
@@ -32,7 +33,7 @@ export function ProductCard({
   instantDelivery = true,
 }: ProductCardProps) {
   const router = useRouter();
-  const { formatDual, currency } = useCurrency();
+  const { formatDual } = useCurrency();
   const { isDark: themeDark } = useTheme();
   const isDark = variant !== undefined ? variant === 'dark' : themeDark;
   const { primary, secondary } = formatDual(product.price);
@@ -53,7 +54,8 @@ export function ProductCard({
         ? `Criador #${product.creator_id}`
         : 'starbby');
 
-  const has3D = Boolean(product.model_3d_url);
+  const files = useMemo(() => modelAttachments(product.model_3d_files), [product.model_3d_files]);
+  const has3D = Boolean(product.model_3d_url) && (Number(product.price) === 0 || (currentUserId != null && currentUserId === product.creator_id));
   const modelFormat = (
     product.model_3d_format ||
     product.model_3d_filename?.split('.').pop() ||
@@ -61,45 +63,53 @@ export function ProductCard({
     ''
   ).toLowerCase().trim();
 
-  const isRenderable3D = ['glb', 'gltf', 'obj', 'fbx'].includes(modelFormat);
+  const isRenderable3D = ['glb', 'gltf', 'obj', 'fbx', 'zip'].includes(modelFormat);
+  const cover = thumbUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={thumbUrl}
+      alt={product.title}
+      loading="lazy"
+      className="h-full w-full object-contain p-2 transition-transform duration-300 ease-out group-hover:scale-105"
+    />
+  ) : <ProductPlaceholder />;
 
   return (
-    <Link
-      href={`/client/produtos/${product.item_id}`}
+    <article
       className={`group flex min-w-0 flex-col overflow-hidden rounded-2xl text-left transition-all duration-200 hover:-translate-y-1 relative ${isDark
           ? 'bg-[#12141c] border border-zinc-800/80 hover:border-zinc-700/90 shadow-md hover:shadow-xl hover:shadow-black/50 p-2 sm:p-2.5'
           : 'bg-white border border-zinc-200/80 hover:border-zinc-300 hover:shadow-lg p-2.5'
         }`}
     >
-      {/* Container da Imagem ou Visualizador 3D do Produto */}
+      <Link
+        href={`/client/produtos/${product.item_id}`}
+        aria-label={`Ver ${product.title}`}
+        className="absolute inset-0 z-[1] rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-indigo-500"
+      />
       <div
         className={`relative aspect-square w-full overflow-hidden rounded-xl flex items-center justify-center ${isDark ? 'bg-[#0c0e14]' : 'bg-zinc-50'
           }`}
       >
         {is3DActive && has3D && isRenderable3D && product.model_3d_url ? (
           <ProductCard3DViewer
+            key={`interactive-${product.item_id}-${product.model_3d_url}`}
             modelUrl={product.model_3d_url}
+            files={files}
+            productId={product.item_id}
             format={modelFormat}
-            filename={product.model_3d_filename}
+            fallback={cover}
           />
-        ) : thumbUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={thumbUrl}
-            alt={product.title}
-            loading="lazy"
-            className="h-full w-full object-contain p-2 transition-transform duration-300 ease-out group-hover:scale-105"
-          />
-        ) : has3D && isRenderable3D && product.model_3d_url ? (
+        ) : !thumbUrl && has3D && isRenderable3D && modelFormat !== 'zip' && product.model_3d_url ? (
           <ProductCard3DViewer
+            key={`static-${product.item_id}-${product.model_3d_url}`}
             modelUrl={product.model_3d_url}
+            files={files}
+            productId={product.item_id}
             format={modelFormat}
-            filename={product.model_3d_filename}
-            staticMode={true}
+            fallback={cover}
+            staticMode
           />
-        ) : (
-          <ProductPlaceholder />
-        )}
+        ) : cover}
 
         {/* Botão / Badge 3D Interativo */}
         {has3D && isRenderable3D && (
@@ -114,8 +124,8 @@ export function ProductCard({
                 ? 'bg-[#00a2ff] text-white border border-blue-400 shadow-blue-500/25'
                 : 'border border-white/20 bg-black/60 hover:bg-black/85 text-white'
               }`}
-            title={is3DActive ? 'Voltar para foto 2D' : 'Ver modelo 3D interativo'}
-            aria-label="Alternar visualização 3D"
+            title={is3DActive ? 'Voltar para visualização estática' : 'Ver modelo 3D interativo'}
+            aria-label={is3DActive ? 'Voltar para visualização estática' : 'Abrir visualização 3D'}
           >
             {is3DActive ? (
               <>
@@ -124,7 +134,7 @@ export function ProductCard({
               </>
             ) : (
               <>
-                <Box className="h-3 w-3 text-blue-400" />
+                <TbBox className="h-3 w-3 text-blue-400" />
                 <span>3D</span>
               </>
             )}
@@ -135,9 +145,9 @@ export function ProductCard({
         {has3D && !isRenderable3D && (
           <div
             className="absolute left-2 top-2 z-10 flex items-center gap-1 rounded-md border border-amber-500/40 bg-black/70 px-1.5 py-0.5 text-[9px] font-bold text-amber-300 shadow-sm backdrop-blur-sm"
-            title={`Arquivo 3D (.${modelFormat.toUpperCase() || '3D'}) disponível para download`}
+            title={`Arquivo (.${modelFormat.toUpperCase() || '3D'}) disponível para download`}
           >
-            <Box className="h-3 w-3 text-amber-400" />
+            <TbBox className="h-3 w-3 text-amber-400" />
             <span>{modelFormat.toUpperCase() || '3D'}</span>
           </div>
         )}
@@ -160,12 +170,12 @@ export function ProductCard({
             title={isFavorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
             aria-label="Favoritar"
           >
-            <Heart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+            <TbHeart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-current' : ''}`} />
           </button>
         )}
 
         {/* Botão Branco Central "Adicionar" no Hover (apenas quando não estiver no modo 3D interativo) */}
-        {!is3DActive && onAddToCart && (
+        {!is3DActive && onAddToCart && product.status === 'published' && (
           <button
             type="button"
             onClick={(e) => {
@@ -225,7 +235,9 @@ export function ProductCard({
             </button>
           </div>
 
-          {instantDelivery && (
+          {product.status !== 'published' ? (
+            <span className="text-xs font-semibold text-muted-foreground">Indisponível</span>
+          ) : instantDelivery && (
             <div>
               <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[9px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/30">
                 Entrega imediata
@@ -234,6 +246,6 @@ export function ProductCard({
           )}
         </div>
       </div>
-    </Link>
+    </article>
   );
 }

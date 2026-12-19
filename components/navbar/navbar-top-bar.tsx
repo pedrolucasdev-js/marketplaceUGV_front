@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Sun, Moon, HelpCircle } from 'lucide-react';
+import { TbSun, TbMoon, TbHelpCircle } from 'react-icons/tb';
 import { useTheme } from '@/context/theme-context';
 import { CurrencySwitcher } from '@/components/currency/currency-switcher';
 import { TOP_BAR_ANNOUNCEMENT } from './constants';
@@ -30,12 +30,12 @@ export function NavbarTopBar() {
           >
             {isDark ? (
               <>
-                <Sun className="w-3.5 h-3.5 text-amber-400 animate-in spin-in-180 duration-300" />
+                <TbSun className="w-3.5 h-3.5 text-amber-400 animate-in spin-in-180 duration-300" />
                 <span className="hidden sm:inline text-[10px] font-bold">Modo Claro</span>
               </>
             ) : (
               <>
-                <Moon className="w-3.5 h-3.5 text-indigo-400 animate-in spin-in-180 duration-300" />
+                <TbMoon className="w-3.5 h-3.5 text-indigo-400 animate-in spin-in-180 duration-300" />
                 <span className="hidden sm:inline text-[10px] font-bold">Modo Escuro</span>
               </>
             )}
@@ -50,7 +50,7 @@ export function NavbarTopBar() {
             className="hidden sm:flex items-center gap-1 hover:text-white transition-colors"
             title="Perguntas Frequentes e Suporte"
           >
-            <HelpCircle className="w-3 h-3 text-indigo-400" />
+            <TbHelpCircle className="w-3 h-3 text-indigo-400" />
             <span>Ajuda</span>
           </Link>
         </div>

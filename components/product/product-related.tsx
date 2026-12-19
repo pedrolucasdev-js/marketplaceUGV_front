@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Sparkles, Layers } from 'lucide-react';
+import { TbStack2, TbLayoutGrid } from 'react-icons/tb';
 import { Product, getProducts } from '@/lib/api';
 import { ProductCard } from './product-card';
 
@@ -80,7 +80,7 @@ export function ProductRelated({
     <div className="space-y-6 pt-10 border-t border-zinc-200 dark:border-zinc-800">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-5 h-5 text-[#00a2ff]" />
+          <TbLayoutGrid className="w-5 h-5 text-[#00a2ff]" />
           <h2 className="text-lg sm:text-xl font-bold text-[#191919] dark:text-white">
             Produtos Relacionados
           </h2>

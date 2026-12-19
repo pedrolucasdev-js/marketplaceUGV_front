@@ -1,50 +1,42 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { canAccessPrivateRoute, type RouteUser } from '@/lib/private-routes';
 
-export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
   const token = request.cookies.get('ugc_auth_token')?.value;
-  const role = request.cookies.get('ugc_auth_role')?.value;
+  const login = () => {
+    const url = new URL('/auth/login', request.url);
+    url.searchParams.set('redirect', pathname + search);
+    const response = NextResponse.redirect(url);
+    if (token) response.cookies.delete('ugc_auth_token');
+    return response;
+  };
+  if (!token) return login();
 
-  // 1. Proteger rotas de administração (/admin/*)
-  if (pathname.startsWith('/admin')) {
-    if (!token) {
-      const loginUrl = new URL('/auth/login', request.url);
-      loginUrl.searchParams.set('redirect', pathname);
-      return NextResponse.redirect(loginUrl);
+  try {
+    const api = process.env.API_INTERNAL_URL?.replace(/\/$/, '') ||
+      process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || 'http://localhost:3333';
+    const session = await fetch(`${api}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    });
+    if ([401, 403, 404].includes(session.status)) return login();
+    if (!session.ok) throw new Error('Falha ao validar sessão');
+
+    const { data } = await session.json() as { data?: RouteUser };
+    if (!data || data.status !== 'active' || !canAccessPrivateRoute('/client/home', data)) return login();
+    if (!canAccessPrivateRoute(pathname, data)) {
+      return NextResponse.redirect(new URL(data.role === 'buyer' ? '/client/home' : '/admin/dashboard', request.url));
     }
-
-    if (role === 'buyer') {
-      const homeUrl = new URL('/client/home', request.url);
-      homeUrl.searchParams.set('denied', 'creator_only');
-      return NextResponse.redirect(homeUrl);
-    }
+    return NextResponse.next();
+  } catch {
+    return new NextResponse('Não foi possível validar sua sessão. Tente novamente em instantes.', {
+      status: 503,
+      headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
+    });
   }
-
-  // 2. Proteger telas pessoais do cliente (/client/pedidos, /client/perfil, /client/carrinho)
-  const isProtectedClient =
-    pathname.startsWith('/client/pedidos') ||
-    pathname.startsWith('/client/perfil') ||
-    pathname.startsWith('/client/carrinho');
-
-  if (isProtectedClient && !token) {
-    const loginUrl = new URL('/auth/login', request.url);
-    loginUrl.searchParams.set('redirect', pathname);
-    return NextResponse.redirect(loginUrl);
-  }
-
-  // 3. Evitar acesso a telas de login/cadastro se o usuário já estiver conectado
-  if (pathname.startsWith('/auth/login') || pathname.startsWith('/auth/register')) {
-    if (token) {
-      if (role === 'creator' || role === 'admin') {
-        return NextResponse.redirect(new URL('/admin/dashboard', request.url));
-      } else {
-        return NextResponse.redirect(new URL('/client/home', request.url));
-      }
-    }
-  }
-
-  return NextResponse.next();
 }
 
 export const config = {
@@ -54,7 +46,7 @@ export const config = {
     '/client/perfil/:path*',
     '/client/carrinho/:path*',
     '/client/favoritos/:path*',
-    '/auth/login',
-    '/auth/register',
+    '/client/mensagens/:path*',
+    '/parcerias',
   ],
 };

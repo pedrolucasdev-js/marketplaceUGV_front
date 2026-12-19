@@ -1,13 +1,7 @@
 'use client';
 
 import React from 'react';
-import {
-  FileQuestion,
-  ChevronDown,
-  Sparkles,
-  ThumbsUp,
-  ThumbsDown,
-} from 'lucide-react';
+import { TbFileUnknown, TbChevronDown, TbThumbUp, TbThumbDown, TbFlame } from 'react-icons/tb';
 import { openJivoChat } from '@/lib/jivo';
 import { FaqItem } from './types';
 
@@ -31,7 +25,7 @@ export function FaqAccordionList({
   if (items.length === 0) {
     return (
       <div className="py-16 text-center space-y-4 rounded-2xl bg-[#10121a] border border-zinc-800/80 mt-4">
-        <FileQuestion className="w-12 h-12 text-zinc-600 mx-auto" />
+        <TbFileUnknown className="w-12 h-12 text-zinc-600 mx-auto" />
         <h3 className="text-base font-bold text-white">Nenhuma resposta encontrada</h3>
         <p className="text-xs text-zinc-400 max-w-sm mx-auto">
           Não encontramos nenhuma pergunta com o termo pesquisado. Deseja conversar diretamente com nosso atendente no chat?
@@ -79,7 +73,7 @@ export function FaqAccordionList({
                   </span>
                   {faq.popular && (
                     <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center gap-1">
-                      <Sparkles className="w-2.5 h-2.5" />
+                      <TbFlame className="w-2.5 h-2.5" />
                       Mais Frequente
                     </span>
                   )}
@@ -94,7 +88,7 @@ export function FaqAccordionList({
                   isOpen ? 'rotate-180 bg-blue-600/20 text-blue-400 border-blue-500/30' : ''
                 }`}
               >
-                <ChevronDown className="w-4 h-4" />
+                <TbChevronDown className="w-4 h-4" />
               </div>
             </button>
 
@@ -116,7 +110,7 @@ export function FaqAccordionList({
                           : 'border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800/50'
                       }`}
                     >
-                      <ThumbsUp className="w-3 h-3" />
+                      <TbThumbUp className="w-3 h-3" />
                       <span>Sim</span>
                     </button>
                     <button
@@ -128,7 +122,7 @@ export function FaqAccordionList({
                           : 'border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-800/50'
                       }`}
                     >
-                      <ThumbsDown className="w-3 h-3" />
+                      <TbThumbDown className="w-3 h-3" />
                       <span>Não</span>
                     </button>
                   </div>

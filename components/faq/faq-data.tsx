@@ -1,25 +1,16 @@
 import React from 'react';
 import Link from 'next/link';
-import {
-  CreditCard,
-  Zap,
-  Sparkles,
-  ShieldCheck,
-  Headphones,
-  HelpCircle,
-  ArrowRight,
-  MessageSquare,
-} from 'lucide-react';
+import { TbCreditCard, TbBolt, TbShieldCheck, TbHeadphones, TbHelpCircle, TbArrowRight, TbMessage, TbPalette } from 'react-icons/tb';
 import { openJivoChat } from '@/lib/jivo';
 import { FaqCategoryOption, FaqItem } from './types';
 
 export const FAQ_CATEGORIES: FaqCategoryOption[] = [
-  { id: 'all', label: 'Todas as Perguntas', icon: HelpCircle },
-  { id: 'compras', label: 'Compras & Pagamentos', icon: CreditCard },
-  { id: 'entrega', label: 'Entrega Digital & Downloads', icon: Zap },
-  { id: 'criadores', label: 'Criadores & Vendas', icon: Sparkles },
-  { id: 'seguranca', label: 'Segurança & Conta', icon: ShieldCheck },
-  { id: 'suporte', label: 'Atendimento & Chat Jivo', icon: Headphones },
+  { id: 'all', label: 'Todas as Perguntas', icon: TbHelpCircle },
+  { id: 'compras', label: 'Compras & Pagamentos', icon: TbCreditCard },
+  { id: 'entrega', label: 'Entrega Digital & Downloads', icon: TbBolt },
+  { id: 'criadores', label: 'Criadores & Vendas', icon: TbPalette },
+  { id: 'seguranca', label: 'Segurança & Conta', icon: TbShieldCheck },
+  { id: 'suporte', label: 'Atendimento & Chat Jivo', icon: TbHeadphones },
 ];
 
 export const FAQ_ITEMS: FaqItem[] = [
@@ -56,7 +47,7 @@ export const FAQ_ITEMS: FaqItem[] = [
             className="inline-flex items-center gap-1.5 text-blue-400 hover:text-blue-300 font-semibold"
           >
             <span>Explorar Mercado de Itens</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <TbArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
       </div>
@@ -128,7 +119,7 @@ export const FAQ_ITEMS: FaqItem[] = [
             className="inline-flex items-center gap-1.5 text-blue-400 hover:text-blue-300 font-semibold"
           >
             <span>Ver Meus Pedidos</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <TbArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
       </div>
@@ -186,7 +177,7 @@ export const FAQ_ITEMS: FaqItem[] = [
             className="inline-flex items-center gap-1.5 text-blue-400 hover:text-blue-300 font-semibold"
           >
             <span>Publicar Novo Modelo 3D</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <TbArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
       </div>
@@ -244,7 +235,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer: (
       <div className="space-y-3 text-zinc-300 text-xs sm:text-sm leading-relaxed">
         <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200 flex items-start gap-2.5">
-          <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+          <TbShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
           <div>
             <strong className="block text-emerald-300">Privacidade e Proteção de Dados</strong>
             <p className="text-xs text-emerald-200/90 mt-0.5">
@@ -302,7 +293,7 @@ export const FAQ_ITEMS: FaqItem[] = [
             onClick={() => openJivoChat()}
             className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-blue-500/25 transition-all cursor-pointer active:scale-95"
           >
-            <MessageSquare className="w-4 h-4" />
+            <TbMessage className="w-4 h-4" />
             <span>Abrir Janela do JivoChat</span>
           </button>
         </div>

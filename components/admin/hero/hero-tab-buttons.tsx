@@ -30,54 +30,54 @@ export function HeroTabButtons({
   return (
     <div className="space-y-6 animate-in fade-in">
       <div>
-        <h3 className="text-sm font-bold text-slate-900">
+        <h3 className="text-sm font-semibold text-foreground">
           Botões de Ação e Conversão (CTAs)
         </h3>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-muted-foreground">
           Configure os botões para direcionar os visitantes para coleções ou categorias.
         </p>
       </div>
 
       {/* Botão Principal */}
-      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
-        <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+      <div className="p-4 rounded-xl bg-muted/50 border border-border space-y-4">
+        <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-blue-600" />
           Botão Principal (Destaque Primário)
         </span>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700">Texto do Botão</label>
+            <label className="text-xs font-semibold text-foreground">Texto do Botão</label>
             <input
               type="text"
               value={buttonText}
               onChange={(e) => setButtonText(e.target.value)}
               placeholder="Ex: Ver exclusivos"
-              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-indigo-600"
+              className="w-full h-10 px-3.5 rounded-lg border border-border bg-card text-xs text-foreground outline-none focus:border-ring"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-700">Link de Destino</label>
+            <label className="text-xs font-semibold text-foreground">Link de Destino</label>
             <input
               type="text"
               value={buttonLink}
               onChange={(e) => setButtonLink(e.target.value)}
               placeholder="Ex: /client/produtos_view"
-              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-indigo-600"
+              className="w-full h-10 px-3.5 rounded-lg border border-border bg-card text-xs text-foreground outline-none focus:border-ring"
             />
           </div>
         </div>
       </div>
 
       {/* Botão Secundário */}
-      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+      <div className="p-4 rounded-xl bg-muted/50 border border-border space-y-4">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+          <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-slate-400" />
             Botão Secundário (Opcional)
           </span>
-          <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-600">
+          <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-muted-foreground">
             <input
               type="checkbox"
               checked={showSecondaryButton}
@@ -91,24 +91,24 @@ export function HeroTabButtons({
         {showSecondaryButton && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700">Texto do Botão</label>
+              <label className="text-xs font-semibold text-foreground">Texto do Botão</label>
               <input
                 type="text"
                 value={secondaryText}
                 onChange={(e) => setSecondaryText(e.target.value)}
                 placeholder="Ex: Explorar Mercado UGC"
-                className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-indigo-600"
+                className="w-full h-10 px-3.5 rounded-lg border border-border bg-card text-xs text-foreground outline-none focus:border-ring"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700">Link de Destino</label>
+              <label className="text-xs font-semibold text-foreground">Link de Destino</label>
               <input
                 type="text"
                 value={secondaryLink}
                 onChange={(e) => setSecondaryLink(e.target.value)}
                 placeholder="Ex: /faq ou /client/home"
-                className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-indigo-600"
+                className="w-full h-10 px-3.5 rounded-lg border border-border bg-card text-xs text-foreground outline-none focus:border-ring"
               />
             </div>
           </div>

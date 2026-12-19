@@ -1,30 +1,10 @@
 'use client';
 
+import { cartStore } from '@/lib/cart-store';
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Receipt,
-  ShoppingCart,
-  Heart,
-  ArrowLeft,
-  CheckCircle2,
-  Copy,
-  Check,
-  ShieldAlert,
-  Package,
-  FolderArchive,
-  FolderOpen,
-  Loader2,
-  RefreshCw,
-  CreditCard,
-  RotateCcw,
-  AlertTriangle,
-  X,
-  ShieldCheck,
-  Ban,
-  Lock,
-} from 'lucide-react';
+import { TbReceipt, TbShoppingCart, TbHeart, TbArrowLeft, TbCircleCheck, TbCopy, TbCheck, TbShieldExclamation, TbPackage, TbFileZip, TbFolderOpen, TbLoader2, TbRefresh, TbCreditCard, TbRotate2, TbAlertTriangle, TbX, TbShieldCheck, TbBan, TbLock } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import { ProductPlaceholder } from '@/components/product/product-icons';
 import { formatBRL } from '@/lib/currency';
@@ -102,7 +82,7 @@ export default function PedidosPage() {
 
       // Limpa o carrinho de compras salvo
       try {
-        localStorage.removeItem('ugc_user_cart');
+        cartStore.clear();
       } catch { }
 
       verifyStripeSession(sessionId)
@@ -124,6 +104,56 @@ export default function PedidosPage() {
     }
   }, [loadOrders]);
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const returnedOrder = Number(new URLSearchParams(window.location.search).get('asaas_order'));
+    if (!Number.isSafeInteger(returnedOrder) || returnedOrder <= 0) return;
+    let cancelled = false;
+    let attempts = 0;
+
+    const timer = window.setInterval(async () => {
+      if (++attempts >= 15) window.clearInterval(timer);
+      try {
+        const { data } = await getMyOrders();
+        if (cancelled || !data) return;
+        setOrders(data);
+        const order = data.find(item => item.order_id === returnedOrder);
+        if (!order || order.status === 'pending') return;
+        window.clearInterval(timer);
+        window.history.replaceState({}, '', '/client/pedidos');
+        if (order.status === 'completed' && order.asaas_checkout_id) {
+          cartStore.remove(order.items?.map(item => item.product_id) ?? []);
+        }
+      } catch {
+        // The order list can be reloaded if a temporary request fails.
+      }
+    }, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isAuthenticated]);
+
+  const hasPendingRefund = orders.some(order => order.status === 'refund_pending');
+  useEffect(() => {
+    if (!isAuthenticated || !hasPendingRefund) return;
+    let active = true;
+    async function refresh() {
+      try {
+        if (document.visibilityState !== 'visible') return;
+        const { data } = await getMyOrders();
+        if (active && data) setOrders(data);
+      } catch {
+        // A próxima consulta atualiza o status.
+      }
+    }
+    const timer = window.setInterval(() => void refresh(), 12000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [isAuthenticated, hasPendingRefund]);
+
   const handleCopy = (text: string) => {
     navigator.clipboard.writeText(text);
     setCopiedId(text);
@@ -144,12 +174,12 @@ export default function PedidosPage() {
   };
 
   // Enviar solicitação de reembolso
-  const handleSubmitRefund = async () => {
-    if (!selectedOrderForRefund) return;
+  const handleSubmitRefund = async (order: Order) => {
+    if (isSubmittingRefund) return;
 
     const isDownloaded = Boolean(
-      selectedOrderForRefund.downloaded_at ||
-      selectedOrderForRefund.items?.some((it) => it.downloaded_at)
+      order.downloaded_at ||
+      order.items?.some((it) => it.downloaded_at)
     );
     if (isDownloaded) {
       showToast('Não é possível reembolsar um pedido cujos arquivos 3D já foram consumidos/baixados.');
@@ -164,11 +194,13 @@ export default function PedidosPage() {
     setIsSubmittingRefund(true);
     try {
       const res = await requestOrderRefund({
-        order_id: selectedOrderForRefund.order_id,
-        reason: finalReason,
-      });
+        order_id: order.order_id,
+        reason: order.status === 'refund_pending' ? order.refund_reason || 'Reembolso solicitado' : finalReason,
+      }, order.asaas_checkout_id ? 'asaas' : 'stripe');
 
-      showToast('Reembolso processado com sucesso! O valor foi estornado.');
+      showToast(res.data.status === 'refunded'
+        ? 'Reembolso confirmado pelo provedor de pagamento.'
+        : 'Estorno em processamento. Acompanhe o status em Meus Pedidos.');
       setSelectedOrderForRefund(null);
 
       // Atualiza o estado local imediatamente
@@ -178,7 +210,6 @@ export default function PedidosPage() {
         );
       }
 
-      await loadOrders();
     } catch (err: unknown) {
       const e = err as { message?: string };
       showToast(e.message || 'Erro ao processar solicitação de reembolso.');
@@ -193,7 +224,7 @@ export default function PedidosPage() {
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
           <div className="px-4 py-2.5 rounded-lg bg-slate-900 dark:bg-zinc-800 text-white text-xs font-semibold shadow-xl flex items-center gap-2 border border-slate-700">
-            <Check className="w-4 h-4 text-emerald-400" />
+            <TbCheck className="w-4 h-4 text-emerald-400" />
             <span>{toastMessage}</span>
           </div>
         </div>
@@ -206,7 +237,7 @@ export default function PedidosPage() {
       <main className="max-w-[1200px] w-full mx-auto px-4 sm:px-8 py-6 flex-1 flex flex-col space-y-6">
         {isVerifyingStripe && (
           <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 text-xs flex items-center gap-3 animate-pulse">
-            <Loader2 className="w-5 h-5 text-indigo-600 animate-spin shrink-0" />
+            <TbLoader2 className="w-5 h-5 text-indigo-600 animate-spin shrink-0" />
             <div className="space-y-0.5">
               <span className="font-bold block">Confirmando pagamento com a Stripe...</span>
               <span className="text-zinc-600">Estamos validando sua transação e liberando seus arquivos 3D para download imediato.</span>
@@ -219,7 +250,7 @@ export default function PedidosPage() {
             href="/client/home"
             className="text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <TbArrowLeft className="w-3.5 h-3.5" />
             <span>Voltar ao Catálogo do Mercado</span>
           </Link>
           <div className="flex items-center gap-3">
@@ -231,7 +262,7 @@ export default function PedidosPage() {
               className="p-1.5 rounded-lg border border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               title="Atualizar lista de pedidos"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <TbRefresh className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -250,13 +281,13 @@ export default function PedidosPage() {
 
         {isLoading ? (
           <div className="flex-1 min-h-[400px] flex flex-col items-center justify-center text-slate-500 dark:text-zinc-400 gap-2">
-            <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+            <TbLoader2 className="w-8 h-8 animate-spin text-indigo-600" />
             <span className="text-xs font-medium">Carregando seus pedidos...</span>
           </div>
         ) : orders.length === 0 ? (
           <div className="flex-1 min-h-[400px] flex flex-col items-center justify-center text-center p-8 space-y-4 rounded-3xl bg-white dark:bg-[#12141c] border border-slate-200 dark:border-zinc-800">
             <div className="w-20 h-20 rounded-3xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-500 dark:text-indigo-400 flex items-center justify-center shadow-inner">
-              <Package className="w-10 h-10" />
+              <TbPackage className="w-10 h-10" />
             </div>
             <div className="space-y-1.5 max-w-md">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -280,7 +311,9 @@ export default function PedidosPage() {
               const items = order.items || [];
               const totalItemsCount = items.reduce((acc, it) => acc + (it.quantity || 1), 0);
               const isRefunded = order.status === 'refunded';
+              const isRefundPending = order.status === 'refund_pending';
               const isStripe = Boolean(order.stripe_session_id || order.stripe_payment_intent_id);
+              const isReleased = order.status === 'completed' && (Number(order.total_price) === 0 || Boolean(order.asaas_checkout_id) || isStripe);
               const isDownloaded = Boolean(order.downloaded_at || items.some((it) => it.downloaded_at));
 
               return (
@@ -309,13 +342,15 @@ export default function PedidosPage() {
                     <div className="flex items-center gap-2.5 flex-wrap">
                       {isRefunded ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
-                          <RotateCcw className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                          <TbRotate2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                           <span>Reembolsado</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span>{order.status === 'completed' ? 'Compra Concluída' : order.status}</span>
+                          <TbCircleCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span>{isRefundPending ? 'Estorno em processamento' :
+                            order.status === 'payment_disputed' ? 'Pagamento contestado' :
+                            order.status === 'completed' ? 'Compra Concluída' : order.status}</span>
                         </span>
                       )}
 
@@ -326,9 +361,9 @@ export default function PedidosPage() {
                       >
                         <span>TX: {order.transaction_code}</span>
                         {copiedId === order.transaction_code ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          <TbCheck className="w-3.5 h-3.5 text-emerald-500" />
                         ) : (
-                          <Copy className="w-3.5 h-3.5" />
+                          <TbCopy className="w-3.5 h-3.5" />
                         )}
                       </button>
                     </div>
@@ -338,13 +373,13 @@ export default function PedidosPage() {
                   {isRefunded && (
                     <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-950 dark:text-rose-200 space-y-1">
                       <div className="flex items-center gap-2 font-bold text-rose-900 dark:text-rose-300">
-                        <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                        <TbAlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                         <span>Reembolso Concluído & Valor Estornado</span>
                       </div>
                       <p className="text-[11px] text-rose-800 dark:text-rose-300/90 leading-relaxed pl-6">
                         {isStripe
                           ? 'O estorno deste pedido foi processado diretamente pelo Stripe para a forma de pagamento original.'
-                          : 'O valor desta compra foi estornado à sua conta.'}{' '}
+                          : 'O estorno foi registrado para a forma de pagamento original.'}{' '}
                         {order.refund_reason && (
                           <span className="font-semibold block mt-0.5">
                             Motivo registrado: "{order.refund_reason}"
@@ -367,7 +402,7 @@ export default function PedidosPage() {
                   <div className="rounded-2xl border border-amber-300/80 dark:border-amber-600/40 bg-gradient-to-r from-amber-50/60 via-white to-amber-50/40 dark:from-amber-950/20 dark:via-[#161822] dark:to-amber-950/10 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs hover:border-amber-400 dark:hover:border-amber-500 transition-all">
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 shadow-2xs">
-                        <FolderArchive className="w-6 h-6 text-amber-600 dark:text-amber-400" />
+                        <TbFileZip className="w-6 h-6 text-amber-600 dark:text-amber-400" />
                       </div>
 
                       {/* Mini preview de miniaturas dos produtos empilhadas */}
@@ -412,17 +447,19 @@ export default function PedidosPage() {
 
                           {isRefunded ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 px-2 py-0.5 rounded-md">
-                              <Ban className="w-3 h-3 text-rose-600 dark:text-rose-400" />
+                              <TbBan className="w-3 h-3 text-rose-600 dark:text-rose-400" />
                               <span>Licença revogada</span>
                             </span>
+                          ) : !isReleased ? (
+                            <span className="text-xs text-muted-foreground">Pagamento ainda sem confirmação</span>
                           ) : isDownloaded ? (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-md">
-                              <Lock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                              <TbLock className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                               <span>Arquivos já baixados</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md">
-                              <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                              <TbShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                               <span>Disponível para download</span>
                             </span>
                           )}
@@ -441,10 +478,11 @@ export default function PedidosPage() {
                       <button
                         type="button"
                         onClick={() => setFilesModalOrder(order)}
+                        disabled={!isReleased}
                         className="h-9.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all shadow-sm shadow-amber-600/20 flex items-center gap-2 cursor-pointer active:scale-95"
                         title="Abrir pasta para ver os arquivos e fazer o download"
                       >
-                        <FolderOpen className="w-4 h-4" />
+                        <TbFolderOpen className="w-4 h-4" />
                         <span>
                           {isRefunded
                             ? 'Ver Arquivos'
@@ -462,7 +500,7 @@ export default function PedidosPage() {
                       </span>
                       <span className="text-slate-300 dark:text-zinc-700">•</span>
                       <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-zinc-200">
-                        <span>Total pago:</span>
+                        <span>Valor do pedido</span>
                         <span className="text-sm font-black text-slate-900 dark:text-white">
                           {formatBRL(order.total_price || 0)}
                         </span>
@@ -473,24 +511,36 @@ export default function PedidosPage() {
                       {/* Botão Solicitar Reembolso (Aparece se pedido concluído e NÃO baixado) */}
                       {isRefunded ? (
                         <span className="text-xs text-rose-600 dark:text-rose-400 font-bold flex items-center gap-1">
-                          <Check className="w-3.5 h-3.5" />
+                          <TbCheck className="w-3.5 h-3.5" />
                           <span>Estorno Confirmado</span>
                         </span>
+                      ) : isRefundPending ? (
+                        <button type="button" disabled={isSubmittingRefund}
+                          onClick={() => void handleSubmitRefund(order)}
+                          className="rounded-lg border border-slate-300 px-3 py-2 font-semibold disabled:opacity-50">
+                          Consultar estorno
+                        </button>
+                      ) : order.status !== 'completed' || Number(order.total_price) <= 0 ? null : !isReleased ? (
+                        <Link href="/faq" className="text-xs font-medium text-slate-600 underline dark:text-zinc-300">
+                          Para solicitar reembolso deste pedido, fale com o suporte.
+                        </Link>
                       ) : isDownloaded ? (
                         <div
                           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-semibold"
-                          title="Este pedido não pode mais ser reembolsado pois o download do arquivo 3D foi realizado pelo comprador."
+                          title="Para solicitar uma análise após baixar o arquivo 3D, fale com o suporte da loja."
                         >
-                          <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                          <span>Sem direito a reembolso (Arquivo 3D baixado)</span>
+                          <TbLock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                          <span>Após o download, solicite análise ao suporte</span>
                         </div>
                       ) : (
                         <button
+                          type="button"
                           onClick={() => handleOpenRefundModal(order)}
-                          className="h-8 px-3 rounded-lg border border-slate-300 dark:border-zinc-700 hover:border-rose-400 dark:hover:border-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-700 dark:text-zinc-300 hover:text-rose-700 dark:hover:text-rose-300 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          disabled={isSubmittingRefund}
+                          className="h-8 px-3 rounded-lg border border-slate-300 dark:border-zinc-700 hover:border-rose-400 dark:hover:border-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-slate-700 dark:text-zinc-300 hover:text-rose-700 dark:hover:text-rose-300 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                           title="Solicitar reembolso deste pedido"
                         >
-                          <RotateCcw className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400 hover:text-rose-600" />
+                          <TbRotate2 className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400 hover:text-rose-600" />
                           <span>Solicitar Reembolso</span>
                         </button>
                       )}
@@ -510,7 +560,7 @@ export default function PedidosPage() {
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 dark:border-zinc-800 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                  <RotateCcw className="w-5 h-5" />
+                  <TbRotate2 className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-base font-black text-slate-900 dark:text-white">
@@ -525,7 +575,7 @@ export default function PedidosPage() {
                 onClick={() => setSelectedOrderForRefund(null)}
                 className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 dark:text-zinc-500 hover:text-slate-700 dark:hover:text-zinc-300 transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <TbX className="w-5 h-5" />
               </button>
             </div>
 
@@ -572,6 +622,7 @@ export default function PedidosPage() {
                 </label>
                 <textarea
                   value={refundCustomDetails}
+                  maxLength={900}
                   onChange={(e) => setRefundCustomDetails(e.target.value)}
                   placeholder="Explique detalhadamente o ocorrido com o produto ou o motivo do cancelamento..."
                   rows={3}
@@ -582,9 +633,10 @@ export default function PedidosPage() {
 
             {/* Alerta de Condição */}
             <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-[11px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
-              <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <TbShieldExclamation className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                Ao confirmar, o estorno será transmitido ao <strong>Stripe</strong> e o acesso ao download do arquivo 3D deste pedido será revogado permanentemente.
+                Ao confirmar, o pedido será enviado ao <strong>{selectedOrderForRefund.asaas_checkout_id ? 'Asaas' : 'Stripe'}</strong>.
+                O download ficará indisponível enquanto o estorno estiver em processamento.
               </p>
             </div>
 
@@ -598,18 +650,18 @@ export default function PedidosPage() {
                 Cancelar
               </button>
               <button
-                onClick={handleSubmitRefund}
+                onClick={() => void handleSubmitRefund(selectedOrderForRefund)}
                 disabled={isSubmittingRefund}
                 className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-600/20 flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {isSubmittingRefund ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Processando Estorno no Stripe...</span>
+                    <TbLoader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Consultando o provedor de pagamento…</span>
                   </>
                 ) : (
                   <>
-                    <RotateCcw className="w-3.5 h-3.5" />
+                    <TbRotate2 className="w-3.5 h-3.5" />
                     <span>Confirmar e Processar Reembolso</span>
                   </>
                 )}
@@ -624,7 +676,7 @@ export default function PedidosPage() {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#12141c] rounded-3xl p-6 sm:p-8 max-w-md w-full text-center space-y-4 shadow-2xl border border-slate-200 dark:border-zinc-800 animate-in zoom-in-95">
             <div className="w-16 h-16 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">
-              <Check className="w-8 h-8" />
+              <TbCheck className="w-8 h-8" />
             </div>
 
             <div className="space-y-1">
@@ -637,7 +689,7 @@ export default function PedidosPage() {
 
             <div className="p-3.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-xs text-indigo-950 dark:text-indigo-200 flex items-center justify-between">
               <div className="flex items-center gap-1.5 font-bold">
-                <CreditCard className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <TbCreditCard className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                 <span>Liquidado via Stripe</span>
               </div>
               <span className="font-black text-slate-900 dark:text-white">

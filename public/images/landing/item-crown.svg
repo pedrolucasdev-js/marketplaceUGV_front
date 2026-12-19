@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#3b2a7a"/><stop offset="1" stop-color="#0b0c1a"/></radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset=".5" stop-color="#f59e0b"/><stop offset="1" stop-color="#92400e"/></linearGradient>
+    <linearGradient id="goldSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b45309"/><stop offset=".5" stop-color="#fcd34d"/><stop offset="1" stop-color="#92400e"/></linearGradient>
+    <radialGradient id="gem" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#fbcfe8"/><stop offset=".4" stop-color="#ec4899"/><stop offset="1" stop-color="#701a75"/></radialGradient>
+    <radialGradient id="gem2" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#cffafe"/><stop offset=".4" stop-color="#22d3ee"/><stop offset="1" stop-color="#155e75"/></radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fbbf24" stop-opacity=".55"/><stop offset="1" stop-color="#fbbf24" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ped" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#312e81"/><stop offset="1" stop-color="#1e1b4b"/></linearGradient>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <circle cx="300" cy="280" r="220" fill="url(#glow)"/>
+  <ellipse cx="300" cy="470" rx="170" ry="36" fill="url(#ped)"/>
+  <path d="M130 470v30c0 20 76 36 170 36s170-16 170-36v-30" fill="#1e1b4b"/>
+  <ellipse cx="300" cy="470" rx="170" ry="36" fill="none" stroke="#818cf8" stroke-opacity=".6" stroke-width="2"/>
+  <ellipse cx="300" cy="420" rx="120" ry="22" fill="#000" opacity=".35"/>
+  <path d="M175 230 L215 330 L255 200 L300 320 L345 200 L385 330 L425 230 L410 400 H190 Z" fill="url(#gold)" stroke="#78350f" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M190 360 H410 V410 C410 425 360 435 300 435 C240 435 190 425 190 410 Z" fill="url(#goldSide)" stroke="#78350f" stroke-width="3"/>
+  <circle cx="175" cy="225" r="14" fill="url(#gem2)"/>
+  <circle cx="255" cy="195" r="14" fill="url(#gem2)"/>
+  <circle cx="345" cy="195" r="14" fill="url(#gem2)"/>
+  <circle cx="425" cy="225" r="14" fill="url(#gem2)"/>
+  <path d="M300 340 l22 30 -22 30 -22 -30z" fill="url(#gem)" stroke="#fdf2f8" stroke-opacity=".6"/>
+  <circle cx="240" cy="388" r="9" fill="url(#gem2)"/><circle cx="360" cy="388" r="9" fill="url(#gem2)"/>
+  <path d="M215 250 L230 300" stroke="#fff7d6" stroke-width="6" stroke-linecap="round" opacity=".7"/>
+  <g fill="#fff"><path d="M470 140l6 14 14 6-14 6-6 14-6-14-14-6 14-6z" opacity=".9"/><path d="M130 160l4 9 9 4-9 4-4 9-4-9-9-4 9-4z" opacity=".7"/><path d="M450 330l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" opacity=".6"/></g>
+</svg>

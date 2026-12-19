@@ -1,34 +1,36 @@
 'use client';
 
+import { AdminPageHeader, adminButton } from '@/components/admin/admin-page';
+import { ProductVideoFields } from '@/components/product/product-video-fields';
+
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  RotateCcw,
-  Check,
-  AlertCircle,
-  Loader2,
-} from 'lucide-react';
+import { TbRotate2, TbCheck, TbAlertCircle, TbLoader2 } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import {
   Product,
   Category,
   AssetType,
   ProductStatus,
-  getProducts,
-  getProductById,
+  listMyProducts,
+  getMyProductById,
   createProduct,
   updateProduct,
   deleteProduct,
   getCategories,
   uploadImage,
   uploadImages,
+  isProductVideo,
+  MAX_PRODUCT_VIDEOS,
+  uploadProductVideo,
   uploadModels3D,
+  removedFilesMessage,
   Product3DFile,
   CreateProductPayload,
   UpdateProductPayload,
 } from '@/lib/api';
 import { formatBRL } from '@/lib/currency';
-import { generate3DThumbnailBlob, isFormatRenderable3D } from '@/lib/thumbnail-generator';
+import { canGenerate3DThumbnail, generate3DThumbnailBlob, isFormatRenderable3D } from '@/lib/thumbnail-generator';
 import { useConfirmDelete } from '@/components/ui/confirm-delete-modal';
 import {
   ProdutoSearchBar,
@@ -91,9 +93,12 @@ function CadastroProdutoContent() {
   const [isUploading3D, setIsUploading3D] = useState(false);
   const [isGenerating3DThumb, setIsGenerating3DThumb] = useState(false);
   const [model3DUploadError, setModel3DUploadError] = useState<string | null>(null);
+  const [model3DUploadNotice, setModel3DUploadNotice] = useState<string | null>(null);
 
   // Galeria de Fotos Adicionais
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [previewVideos, setPreviewVideos] = useState<string[]>([]);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
   const [isUploadingGallery, setIsUploadingGallery] = useState(false);
   const [preview3DOpen, setPreview3DOpen] = useState(false);
 
@@ -116,9 +121,10 @@ function CadastroProdutoContent() {
       .then((res) => {
         if (res.data && res.data.length > 0) {
           setCategories(res.data);
-          if (!categoryId) {
-            setCategoryId(res.data[0].category_id);
-            setAssetType(res.data[0].asset_type as AssetType);
+          const firstRoot = res.data.find((c) => !c.parent_id && c.status === 'active');
+          if (!categoryId && firstRoot) {
+            setCategoryId(firstRoot.category_id);
+            setAssetType(firstRoot.asset_type as AssetType);
           }
         }
       })
@@ -168,6 +174,7 @@ function CadastroProdutoContent() {
         })()
         : [];
     setGalleryImages(initialGallery);
+    setPreviewVideos(prod.preview_videos ?? []);
 
     setModel3DUrl(prod.model_3d_url || '');
     setModel3DFilename(prod.model_3d_filename || '');
@@ -202,20 +209,22 @@ function CadastroProdutoContent() {
 
   // Auto-carrega se vier com ?codigo= ou ?id= na URL
   useEffect(() => {
+    const controller = new AbortController();
     const codeParam = searchParams.get('codigo') || searchParams.get('id');
     if (codeParam && codeParam.trim()) {
       setSearchCode(codeParam);
       const numId = parseInt(codeParam, 10);
       if (!isNaN(numId) && numId > 0) {
-        getProductById(numId)
+        getMyProductById(numId, controller.signal)
           .then((res) => {
-            if (res && res.data) {
+            if (!controller.signal.aborted && res.data) {
               loadProductIntoForm(res.data);
             }
           })
           .catch(() => { });
       }
     }
+    return () => controller.abort();
   }, [searchParams, loadProductIntoForm]);
 
   /**
@@ -235,9 +244,10 @@ function CadastroProdutoContent() {
     setTags('3d, digital, asset');
     setStatus('published');
 
-    if (categories.length > 0) {
-      setCategoryId(categories[0].category_id);
-      setAssetType(categories[0].asset_type as AssetType);
+    const firstRoot = categories.find((c) => !c.parent_id && c.status === 'active');
+    if (firstRoot) {
+      setCategoryId(firstRoot.category_id);
+      setAssetType(firstRoot.asset_type as AssetType);
     } else {
       setAssetType('hat');
     }
@@ -248,6 +258,7 @@ function CadastroProdutoContent() {
     setImageLeftUrl('');
     setImageRightUrl('');
     setGalleryImages([]);
+    setPreviewVideos([]);
 
     setModel3DUrl('');
     setModel3DFilename('');
@@ -259,13 +270,25 @@ function CadastroProdutoContent() {
     showToast('Formulário limpo. Pronto para cadastrar um novo produto!');
   };
 
+  const addProductVideos = async (files: File[]) => {
+    if (previewVideos.length + files.length > MAX_PRODUCT_VIDEOS) throw new Error('O produto pode ter até 5 vídeos.');
+    for (const file of files) {
+      const video = await uploadProductVideo(file);
+      setPreviewVideos(previous => [...previous, video.url]);
+    }
+  };
+
   const handleUploadGalleryImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (!files.length || isUploadingGallery || isUploadingVideo) return;
+    const videos = files.filter(isProductVideo);
+    const images = files.filter(file => !isProductVideo(file));
 
     try {
       setIsUploadingGallery(true);
-      const results = await uploadImages(files);
+      setImageUploadError(null);
+      const results = images.length ? await uploadImages(images) : [];
       const newUrls = results.map((r) => r.url);
       setGalleryImages((prev) => [...prev, ...newUrls]);
       if (!thumbnailUrl && newUrls.length > 0) {
@@ -274,12 +297,12 @@ function CadastroProdutoContent() {
       if (!imageFrontUrl && newUrls.length > 0) {
         setImageFrontUrl(newUrls[0]);
       }
-      showToast(`${newUrls.length} foto(s) adicionada(s) à galeria!`);
-    } catch {
-      showToast('Erro ao enviar fotos adicionais.');
+      await addProductVideos(videos);
+      showToast('Mídia adicionada à galeria.');
+    } catch (error) {
+      setImageUploadError(error instanceof Error ? error.message : 'Não foi possível enviar a mídia.');
     } finally {
       setIsUploadingGallery(false);
-      e.target.value = '';
     }
   };
 
@@ -305,7 +328,7 @@ function CadastroProdutoContent() {
       const numericId = parseInt(cleanCode, 10);
       if (!isNaN(numericId) && numericId > 0) {
         try {
-          const res = await getProductById(numericId);
+          const res = await getMyProductById(numericId);
           if (res && res.data) {
             loadProductIntoForm(res.data);
             showToast(`Produto #${res.data.item_id} - "${res.data.title}" carregado com sucesso!`);
@@ -317,8 +340,8 @@ function CadastroProdutoContent() {
       }
 
       // Busca por texto/termo de pesquisa
-      const listRes = await getProducts({ search: cleanCode, limit: 10 });
-      const found = listRes.data?.products?.find(
+      const products = await listMyProducts({ search: cleanCode });
+      const found = products.find(
         (p) =>
           String(p.item_id) === cleanCode ||
           p.roblox_asset_id === cleanCode ||
@@ -340,16 +363,13 @@ function CadastroProdutoContent() {
   };
 
   /**
-   * Abre o Pop-up com todos os produtos cadastrados
+   * Abre a lista de produtos do vendedor autenticado
    */
   const handleOpenPopupList = async () => {
     setIsPopupListOpen(true);
     setIsLoadingPopupList(true);
     try {
-      const res = await getProducts({ limit: 100 });
-      if (res.data?.products) {
-        setPopupProducts(res.data.products);
-      }
+      setPopupProducts(await listMyProducts());
     } catch {
       showToast('Erro ao carregar lista de produtos.');
     } finally {
@@ -384,6 +404,20 @@ function CadastroProdutoContent() {
     file: File,
     angle: 'thumb' | 'front' | 'back' | 'left' | 'right'
   ) => {
+    if (isProductVideo(file)) {
+      if (isUploadingGallery || isUploadingVideo) return;
+      setImageUploadError(null);
+      setIsUploadingVideo(true);
+      try {
+        await addProductVideos([file]);
+        showToast('Vídeo adicionado à seção Vídeos do produto.');
+      } catch (error) {
+        setImageUploadError(error instanceof Error ? error.message : 'Não foi possível enviar o vídeo.');
+      } finally {
+        setIsUploadingVideo(false);
+      }
+      return;
+    }
     setUploadingAngle(angle);
     setImageUploadError(null);
     try {
@@ -413,7 +447,7 @@ function CadastroProdutoContent() {
   };
 
   // Renderiza a thumbnail 3D estática a partir do modelo enviado
-  const handleGenerate3DThumbnail = async (urlToUse?: string, formatToUse?: string) => {
+  const handleGenerate3DThumbnail = async (urlToUse?: string, formatToUse?: string, files = model3DFiles) => {
     const targetUrl = urlToUse || model3DUrl;
     const targetFormat = formatToUse || model3DFormat;
     if (!targetUrl) {
@@ -424,13 +458,11 @@ function CadastroProdutoContent() {
     try {
       setIsGenerating3DThumb(true);
       setModel3DUploadError(null);
-      const blob = await generate3DThumbnailBlob(targetUrl, targetFormat);
+      const blob = await generate3DThumbnailBlob(targetUrl, targetFormat, { files, productId: currentProductId ?? undefined });
       const file = new File([blob], `thumb_3d_${Date.now()}.png`, { type: 'image/png' });
       const res = await uploadImage(file);
       setThumbnailUrl(res.url);
-      if (!imageFrontUrl) {
-        setImageFrontUrl(res.url);
-      }
+      setImageFrontUrl(current => !current || current === thumbnailUrl ? res.url : current);
       showToast('Miniatura 3D gerada e definida como foto principal com sucesso!');
     } catch (err: unknown) {
       const error = err as { message?: string };
@@ -445,8 +477,10 @@ function CadastroProdutoContent() {
     if (!files || files.length === 0) return;
     setIsUploading3D(true);
     setModel3DUploadError(null);
+    setModel3DUploadNotice(null);
     try {
-      const uploadedFiles = await uploadModels3D(files);
+      const uploadedFiles = await uploadModels3D(files, assetType, removed =>
+        setModel3DUploadNotice(removedFilesMessage(removed)));
       const newFiles: Product3DFile[] = uploadedFiles.map((f: Product3DFile, idx: number) => ({
         url: f.url,
         filename: f.filename,
@@ -462,15 +496,20 @@ function CadastroProdutoContent() {
       }
       setModel3DFiles(updatedList);
 
-      const primary = updatedList.find((f) => f.is_primary) || updatedList[0];
+      const selected = updatedList.find(file => file.is_primary);
+      const primary = selected && (model3DFiles.length || isFormatRenderable3D(selected.format))
+        ? selected : updatedList.find(file => isFormatRenderable3D(file.format)) ?? selected;
+      if (primary && primary !== selected) {
+        setModel3DFiles(updatedList.map(file => ({ ...file, is_primary: file === primary })));
+      }
       if (primary) {
         setModel3DUrl(primary.url);
         setModel3DFilename(primary.filename);
         setModel3DFormat(primary.format);
         setModel3DFilesize(primary.filesize);
 
-        if (isFormatRenderable3D(primary.format)) {
-          handleGenerate3DThumbnail(primary.url, primary.format);
+        if (canGenerate3DThumbnail(primary.format)) {
+          handleGenerate3DThumbnail(primary.url, primary.format, updatedList);
         }
       }
 
@@ -495,8 +534,8 @@ function CadastroProdutoContent() {
       setModel3DFilename(primary.filename);
       setModel3DFormat(primary.format);
       setModel3DFilesize(primary.filesize);
-      if (isFormatRenderable3D(primary.format)) {
-        handleGenerate3DThumbnail(primary.url, primary.format);
+      if (canGenerate3DThumbnail(primary.format)) {
+        handleGenerate3DThumbnail(primary.url, primary.format, updated);
       }
       showToast(`"${primary.filename}" definido como arquivo 3D principal!`);
     }
@@ -527,6 +566,7 @@ function CadastroProdutoContent() {
    * AÇÃO GRAVAR: Salva um NOVO produto no banco de dados
    */
   const handleGravar = async () => {
+    if (isUploadingVideo || isUploadingGallery) return;
     setFormError(null);
 
     const cleanTitle = title.trim();
@@ -558,6 +598,7 @@ function CadastroProdutoContent() {
         image_back_url: imageBackUrl || null,
         image_left_url: imageLeftUrl || null,
         image_right_url: imageRightUrl || null,
+        preview_videos: previewVideos,
         preview_images: galleryImages.length > 0 ? galleryImages : null,
         model_3d_url: model3DUrl || null,
         model_3d_filename: model3DFilename || null,
@@ -587,6 +628,7 @@ function CadastroProdutoContent() {
    * AÇÃO ALTERAR: Atualiza os dados de um produto que JÁ EXISTE no banco
    */
   const handleAlterar = async () => {
+    if (isUploadingVideo || isUploadingGallery) return;
     setFormError(null);
 
     if (!currentProductId) {
@@ -622,6 +664,7 @@ function CadastroProdutoContent() {
         image_back_url: imageBackUrl || null,
         image_left_url: imageLeftUrl || null,
         image_right_url: imageRightUrl || null,
+        preview_videos: previewVideos,
         preview_images: galleryImages,
         model_3d_url: model3DUrl || null,
         model_3d_filename: model3DFilename || null,
@@ -658,11 +701,11 @@ function CadastroProdutoContent() {
       itemType: 'Produto',
       itemDetails: (
         <div className="flex items-center gap-2 mt-1">
-          <span className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-slate-700 dark:text-zinc-300 font-bold">
+          <span className="font-mono text-xs bg-muted dark:bg-zinc-800 px-1.5 py-0.5 rounded text-foreground dark:text-zinc-300 font-semibold">
             Código: #{currentProductId}
           </span>
-          <span className="text-xs text-slate-400">•</span>
-          <span className="text-xs text-emerald-600 font-bold">
+          <span className="text-xs text-muted-foreground">•</span>
+          <span className="text-xs text-emerald-600 font-semibold">
             {formatBRL(parseFloat(price) || 0)}
           </span>
         </div>
@@ -690,11 +733,11 @@ function CadastroProdutoContent() {
       itemType: 'Produto',
       itemDetails: (
         <div className="flex items-center gap-2 mt-1">
-          <span className="font-mono text-xs bg-slate-100 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-slate-700 dark:text-zinc-300 font-bold">
+          <span className="font-mono text-xs bg-muted dark:bg-zinc-800 px-1.5 py-0.5 rounded text-foreground dark:text-zinc-300 font-semibold">
             Código: #{prod.item_id}
           </span>
-          <span className="text-xs text-slate-400">•</span>
-          <span className="text-xs text-emerald-600 font-bold">
+          <span className="text-xs text-muted-foreground">•</span>
+          <span className="text-xs text-emerald-600 font-semibold">
             {formatBRL(prod.price)}
           </span>
         </div>
@@ -713,39 +756,27 @@ function CadastroProdutoContent() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col p-4 sm:p-8 space-y-6 font-sans antialiased">
+    <div className="mx-auto flex w-full max-w-7xl flex-col space-y-5 px-4 py-6 text-foreground sm:px-6 sm:py-8">
       {/* Toast Flutuante */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
           <div className="px-4 py-3 rounded-xl bg-white border border-indigo-200 text-indigo-900 text-xs sm:text-sm font-semibold shadow-xl flex items-center gap-2.5">
-            <Check className="w-4 h-4 text-emerald-600" />
+            <TbCheck className="w-4 h-4 text-emerald-600" />
             <span>{toastMessage}</span>
           </div>
         </div>
       )}
 
-      {/* Cabeçalho da Página com Breadcrumb & Ações */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-        <div className="space-y-1">
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-            <span>Novo produto</span>
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Pesquise por código para alterar ou preencha os dados e anexe modelos 3D para gravar um novo item.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleResetForm}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-            <span>Limpar / Novo Produto</span>
+      <AdminPageHeader
+        title="Produtos"
+        description="Pesquise por código para alterar ou preencha os dados e anexe modelos 3D para gravar um novo item."
+        actions={
+          <button type="button" onClick={handleResetForm} className={adminButton.secondary}>
+            <TbRotate2 aria-hidden="true" className="size-3.5" />
+            Limpar / novo produto
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* Barra de Pesquisa por Código + Acesso ao Pop-up */}
       <ProdutoSearchBar
@@ -763,8 +794,8 @@ function CadastroProdutoContent() {
 
       {/* Mensagem Geral de Erro do Formulário */}
       {formError && (
-        <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-start gap-2.5 animate-in fade-in duration-200">
-          <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-start gap-2.5 animate-in fade-in duration-200">
+          <TbAlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
           <div className="flex-1">{formError}</div>
         </div>
       )}
@@ -783,6 +814,7 @@ function CadastroProdutoContent() {
             categoryId={categoryId}
             setCategoryId={setCategoryId}
             categories={categories}
+            onCategoryCreated={(created) => setCategories((prev) => [...prev, created])}
             assetType={assetType}
             setAssetType={setAssetType}
             status={status}
@@ -802,10 +834,11 @@ function CadastroProdutoContent() {
             imageUploadError={imageUploadError}
             onImageUpload={handleImageUpload}
             galleryImages={galleryImages}
-            isUploadingGallery={isUploadingGallery}
+            isUploadingGallery={isUploadingGallery || isUploadingVideo}
             onUploadGalleryImages={handleUploadGalleryImages}
             onRemoveGalleryImage={handleRemoveGalleryImage}
           />
+          <ProductVideoFields videos={previewVideos} setVideos={setPreviewVideos} uploading={isUploadingVideo} setUploading={setIsUploadingVideo} disabled={isSaving || isUploadingGallery} />
         </div>
 
         {/* Coluna 3: Thumbnail Principal & Arquivo 3D */}
@@ -821,11 +854,14 @@ function CadastroProdutoContent() {
           />
 
           <ProdutoArquivos3DCard
+            assetType={assetType}
             model3DFiles={model3DFiles}
+            productId={currentProductId ?? undefined}
             model3DUrl={model3DUrl}
             model3DFilename={model3DFilename}
             model3DFormat={model3DFormat}
             model3DUploadError={model3DUploadError}
+            model3DUploadNotice={model3DUploadNotice}
             isUploading3D={isUploading3D}
             isGenerating3DThumb={isGenerating3DThumb}
             preview3DOpen={preview3DOpen}
@@ -842,7 +878,7 @@ function CadastroProdutoContent() {
       <ProdutoActionBar
         isExistingProduct={isExistingProduct}
         currentProductId={currentProductId}
-        isSaving={isSaving}
+        isSaving={isSaving || isUploadingVideo || isUploadingGallery}
         onGravar={handleGravar}
         onAlterar={handleAlterar}
         onDeleteCurrent={handleDeleteCurrentProduct}
@@ -867,16 +903,19 @@ function CadastroProdutoContent() {
 }
 
 export default function CadastroProdutoPage() {
+  const { user, isAuthenticated, isLoading } = useAuth();
+  if (isLoading || !isAuthenticated || !user?.user_id) return null;
+
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 text-slate-500">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-          <span className="text-xs font-semibold text-slate-500">Carregando tela de cadastro...</span>
+        <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-muted-foreground">
+          <TbLoader2 className="w-8 h-8 animate-spin text-indigo-600" />
+          <span className="text-xs font-semibold text-muted-foreground">Carregando tela de cadastro...</span>
         </div>
       }
     >
-      <CadastroProdutoContent />
+      <CadastroProdutoContent key={user.user_id} />
     </Suspense>
   );
 }

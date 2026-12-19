@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { Copy, Check, Sparkles, Tag, ShieldCheck, ArrowRightLeft, Box, FolderArchive } from 'lucide-react';
+import { TbCopy, TbCheck, TbTag, TbShieldCheck, TbArrowsRightLeft, TbBox, TbFileZip } from 'react-icons/tb';
 import { Product, Product3DFile } from '@/lib/api';
 import { useCurrency } from '@/context/currency-context';
 import { CurrencySwitcher } from '@/components/currency/currency-switcher';
@@ -99,12 +99,12 @@ export function ProductInfo({ product, onOpenConverter }: ProductInfoProps) {
       {(product.model_3d_url || files3D.length > 0) && (
         <div className="p-4 rounded-2xl bg-gradient-to-r from-blue-50/70 to-indigo-50/70 dark:from-blue-950/20 dark:to-indigo-950/20 border border-blue-200/80 dark:border-blue-900/50 flex items-start gap-3">
           <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-            {files3D.length > 1 ? <FolderArchive className="w-5 h-5" /> : <Box className="w-5 h-5" />}
+            {files3D.length > 1 ? <TbFileZip className="w-5 h-5" /> : <TbBox className="w-5 h-5" />}
           </div>
           <div className="space-y-1 text-xs">
             <div className="flex items-center gap-2">
               <span className="font-bold text-zinc-900 dark:text-zinc-100">
-                {files3D.length > 1 ? `Pacote 3D com ${files3D.length} arquivos` : 'Arquivo 3D Incluso'}
+                {files3D.length > 1 ? `Pacote com ${files3D.length} arquivos` : 'Arquivo digital incluso'}
               </span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">
                 {files3D.length > 1 ? 'Pacote .ZIP' : (product.model_3d_format?.toUpperCase() || '3D')}
@@ -113,7 +113,7 @@ export function ProductInfo({ product, onOpenConverter }: ProductInfoProps) {
             <p className="text-zinc-600 dark:text-zinc-400 text-[11px] leading-relaxed">
               {files3D.length > 1
                 ? `Após a compra, você poderá baixar a pasta completa compactada (.ZIP) com todos os arquivos (${files3D.map((f) => f.format?.toUpperCase()).filter(Boolean).slice(0, 4).join(', ')}) ou arquivos avulsos no painel de pedidos.`
-                : `Após a compra, o arquivo 3D (${product.model_3d_filename || 'modelo'}) fica liberado para download imediato na sua conta.`}
+                : `Após a compra, o arquivo (${product.model_3d_filename || 'arquivo'}) fica liberado para download imediato na sua conta.`}
             </p>
           </div>
         </div>
@@ -134,7 +134,7 @@ export function ProductInfo({ product, onOpenConverter }: ProductInfoProps) {
       {tagsList.length > 0 && (
         <div className="space-y-2">
           <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
-            <Tag className="w-3.5 h-3.5" />
+            <TbTag className="w-3.5 h-3.5" />
             <span>Tags Relacionadas</span>
           </h4>
           <div className="flex flex-wrap gap-2">

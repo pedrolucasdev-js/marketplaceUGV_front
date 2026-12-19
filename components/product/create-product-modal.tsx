@@ -1,23 +1,11 @@
 'use client';
 
+import { PriceFeeSummary } from '@/components/product/price-fee-summary';
+import { ProductVideoFields } from '@/components/product/product-video-fields';
+
 import React, { useState, useRef } from 'react';
-import {
-  X,
-  Check,
-  Loader2,
-  Upload,
-  Image as ImageIcon,
-  Box,
-  Trash2,
-  Plus,
-  Eye,
-  AlertCircle,
-  Camera,
-  Sparkles,
-  FolderArchive,
-  FolderDown,
-  Layers,
-} from 'lucide-react';
+import { formatsFor, getUgcCategory, ugcCategories, ugcRequirements } from '@/lib/ugc-policy';
+import { TbX, TbCheck, TbLoader2, TbUpload, TbPhoto as ImageIcon, TbBox, TbTrash, TbPlus, TbEye, TbAlertCircle, TbCamera, TbFileZip, TbFolderDown, TbStack2 } from 'react-icons/tb';
 import {
   AssetType,
   ProductStatus,
@@ -25,14 +13,14 @@ import {
   CreateProductPayload,
   uploadImage,
   uploadImages,
-  uploadModel3D,
   uploadModels3D,
+  removedFilesMessage,
   Product3DFile,
   resolveFileUrl,
 } from '@/lib/api';
 import { formatBRL, brlToUSD, formatUSD } from '@/lib/currency';
 import { Product3DViewer } from './product-3d-viewer';
-import { generate3DThumbnailBlob, isFormatRenderable3D } from '@/lib/thumbnail-generator';
+import { canGenerate3DThumbnail, generate3DThumbnailBlob, isFormatRenderable3D } from '@/lib/thumbnail-generator';
 
 interface CreateProductModalProps {
   userId: number;
@@ -59,6 +47,8 @@ export function CreateProductModal({
   const [imageLeftUrl, setImageLeftUrl] = useState('');
   const [imageRightUrl, setImageRightUrl] = useState('');
   const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [previewVideos, setPreviewVideos] = useState<string[]>([]);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
 
   // Modelo 3D (Principal e Lista de Arquivos do Pacote)
   const [model3DUrl, setModel3DUrl] = useState('');
@@ -73,6 +63,7 @@ export function CreateProductModal({
   const [isGenerating3DThumb, setIsGenerating3DThumb] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [preview3DOpen, setPreview3DOpen] = useState(false);
 
   const thumbInputRef = useRef<HTMLInputElement>(null);
@@ -80,7 +71,7 @@ export function CreateProductModal({
   const modelInputRef = useRef<HTMLInputElement>(null);
 
   // Renderiza a thumbnail 3D estática a partir do modelo enviado
-  const handleGenerate3DThumbnail = async (urlToUse?: string, formatToUse?: string) => {
+  const handleGenerate3DThumbnail = async (urlToUse?: string, formatToUse?: string, files = model3DFiles) => {
     const targetUrl = urlToUse || model3DUrl;
     const targetFormat = formatToUse || model3DFormat;
     if (!targetUrl) return;
@@ -88,13 +79,11 @@ export function CreateProductModal({
     try {
       setIsGenerating3DThumb(true);
       setErrorMsg(null);
-      const blob = await generate3DThumbnailBlob(targetUrl, targetFormat);
+      const blob = await generate3DThumbnailBlob(targetUrl, targetFormat, { files });
       const file = new File([blob], `thumb_3d_${Date.now()}.png`, { type: 'image/png' });
       const res = await uploadImage(file);
       setThumbnailUrl(res.url);
-      if (!imageFrontUrl) {
-        setImageFrontUrl(res.url);
-      }
+      setImageFrontUrl(current => !current || current === thumbnailUrl ? res.url : current);
     } catch (err: unknown) {
       const error = err as { message?: string };
       setErrorMsg(error.message || 'Falha ao gerar thumbnail 3D.');
@@ -186,9 +175,12 @@ export function CreateProductModal({
     try {
       setIsUploadingModel(true);
       setErrorMsg(null);
-      const results = await uploadModels3D(files);
+      setUploadNotice(null);
+      const results = await uploadModels3D(files, assetType, removed =>
+        setUploadNotice(removedFilesMessage(removed)));
       if (results.length > 0) {
-        setModel3DFiles((prev) => [...prev, ...results]);
+        const updated = [...model3DFiles, ...results];
+        setModel3DFiles(updated);
 
         // Se ainda não tem modelo principal selecionado, define o primeiro renderizável ou primeiro da lista
         if (!model3DUrl) {
@@ -198,12 +190,14 @@ export function CreateProductModal({
           setModel3DFormat(primary.format);
           setModel3DFilesize(primary.filesize);
 
-          handleGenerate3DThumbnail(primary.url, primary.format);
+          if (canGenerate3DThumbnail(primary.format)) void handleGenerate3DThumbnail(primary.url, primary.format, updated);
+        } else if (isFormatRenderable3D(model3DFormat)) {
+          void handleGenerate3DThumbnail(model3DUrl, model3DFormat ?? undefined, updated);
         }
       }
     } catch (err: unknown) {
       const error = err as { message?: string };
-      setErrorMsg(error.message || 'Falha ao enviar arquivo(s) 3D.');
+      setErrorMsg(error.message || 'Falha ao enviar os arquivos.');
     } finally {
       setIsUploadingModel(false);
       if (modelInputRef.current) modelInputRef.current.value = '';
@@ -236,8 +230,12 @@ export function CreateProductModal({
     }
   };
 
+  const assetRules = getUgcCategory(assetType);
+  const acceptedFormats = formatsFor(assetType).map((format) => '.' + format);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isUploadingVideo) return;
     setErrorMsg(null);
 
     if (!title.trim() || title.trim().length < 2) {
@@ -248,6 +246,17 @@ export function CreateProductModal({
     const numPrice = Number(price);
     if (isNaN(numPrice) || numPrice <= 0) {
       setErrorMsg('Informe um preço válido maior que zero.');
+      return;
+    }
+
+    const attachmentError = ugcRequirements(
+      assetType,
+      model3DFiles.map((file) => file.filename),
+      [thumbnailUrl, imageFrontUrl, imageBackUrl, imageLeftUrl, imageRightUrl, ...galleryImages].filter(Boolean),
+      status === 'draft',
+    );
+    if (attachmentError) {
+      setErrorMsg(attachmentError);
       return;
     }
 
@@ -268,6 +277,7 @@ export function CreateProductModal({
         image_back_url: imageBackUrl.trim() || null,
         image_left_url: imageLeftUrl.trim() || null,
         image_right_url: imageRightUrl.trim() || null,
+        preview_videos: previewVideos,
         preview_images: galleryImages.length > 0 ? galleryImages : null,
         model_3d_url: model3DUrl.trim() || null,
         model_3d_filename: model3DFilename.trim() || null,
@@ -297,7 +307,7 @@ export function CreateProductModal({
           aria-label="Fechar"
           className="absolute right-4 top-4 p-1.5 rounded-xl text-zinc-400 hover:text-zinc-800 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
         >
-          <X className="w-5 h-5" />
+          <TbX className="w-5 h-5" />
         </button>
 
         <div className="space-y-1">
@@ -312,12 +322,19 @@ export function CreateProductModal({
 
         {errorMsg && (
           <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-300 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
+            <TbAlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMsg}</span>
+          </div>
+        )}
+        {uploadNotice && (
+          <div role="status" className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+            <TbAlertCircle className="w-4 h-4 shrink-0 mt-px" />
+            <span className="min-w-0 break-words [overflow-wrap:anywhere]">{uploadNotice}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <ProductVideoFields videos={previewVideos} setVideos={setPreviewVideos} uploading={isUploadingVideo} setUploading={setIsUploadingVideo} disabled={isSubmitting} />
           {/* Informações Básicas */}
           <div className="space-y-3">
             <div>
@@ -351,6 +368,7 @@ export function CreateProductModal({
                 <span className="text-[10px] text-zinc-500 mt-1 block">
                   ≈ {formatUSD(brlToUSD(numPrice))} (1 USD = R$ 5,50)
                 </span>
+                <PriceFeeSummary price={price} />
               </div>
               <div>
                 <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
@@ -359,6 +377,7 @@ export function CreateProductModal({
                 <select
                   value={assetType}
                   onChange={(e) => setAssetType(e.target.value as AssetType)}
+                  disabled={isUploadingModel}
                   className="w-full bg-[#f2f4f5] dark:bg-zinc-900 border border-transparent focus:border-[#00a2ff] focus:bg-white dark:focus:bg-zinc-950 rounded-xl px-3.5 py-2 text-xs text-[#191919] dark:text-white focus:outline-none cursor-pointer"
                 >
                   <option value="accessory">Acessório</option>
@@ -367,6 +386,9 @@ export function CreateProductModal({
                   <option value="pants">Calça</option>
                   <option value="gear">Equipamento</option>
                   <option value="other">Outro</option>
+                  {Object.entries(ugcCategories).map(([value, rules]) => (
+                    <option key={value} value={value}>{rules.label}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -434,7 +456,7 @@ export function CreateProductModal({
                   ref={galleryInputRef}
                   type="file"
                   multiple
-                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
                   onChange={handleUploadGalleryImages}
                   className="hidden"
                 />
@@ -445,9 +467,9 @@ export function CreateProductModal({
                   className="px-3 py-1.5 rounded-xl bg-[#00a2ff] hover:bg-[#008fe6] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {isUploadingImage ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <TbLoader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <Plus className="w-3.5 h-3.5" />
+                    <TbPlus className="w-3.5 h-3.5" />
                   )}
                   <span>+ Adicionar Fotos</span>
                 </button>
@@ -470,7 +492,7 @@ export function CreateProductModal({
                   <input
                     ref={thumbInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
                     onChange={handleUploadThumbnail}
                     className="hidden"
                   />
@@ -481,9 +503,9 @@ export function CreateProductModal({
                     className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     {isUploadingImage ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <TbLoader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Upload className="w-3.5 h-3.5" />
+                      <TbUpload className="w-3.5 h-3.5" />
                     )}
                     <span>{thumbnailUrl ? 'Trocar Capa' : 'Enviar Arquivo da Capa'}</span>
                   </button>
@@ -495,7 +517,7 @@ export function CreateProductModal({
                       className="p-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-500 transition-colors"
                       title="Remover capa"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <TbTrash className="w-3.5 h-3.5" />
                     </button>
                   )}
 
@@ -508,9 +530,9 @@ export function CreateProductModal({
                       title="Renderizar imagem 3D isométrica a partir do modelo 3D enviado"
                     >
                       {isGenerating3DThumb ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#00a2ff]" />
+                        <TbLoader2 className="w-3.5 h-3.5 animate-spin text-[#00a2ff]" />
                       ) : (
-                        <Camera className="w-3.5 h-3.5 text-[#00a2ff]" />
+                        <TbCamera className="w-3.5 h-3.5 text-[#00a2ff]" />
                       )}
                       <span>{isGenerating3DThumb ? 'Renderizando...' : 'Gerar Miniatura 3D'}</span>
                     </button>
@@ -576,7 +598,7 @@ export function CreateProductModal({
                         <span>{item.url ? 'Trocar' : 'Upload'}</span>
                         <input
                           type="file"
-                          accept="image/*"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
                           className="hidden"
                           onChange={(e) => {
                             const file = e.target.files?.[0];
@@ -596,7 +618,7 @@ export function CreateProductModal({
                           className="p-1 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40"
                           title="Remover"
                         >
-                          <Trash2 className="w-3 h-3" />
+                          <TbTrash className="w-3 h-3" />
                         </button>
                       )}
                     </div>
@@ -629,7 +651,7 @@ export function CreateProductModal({
                         className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white flex items-center justify-center opacity-80 hover:opacity-100 transition-opacity cursor-pointer shadow-xs"
                         title="Remover foto"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <TbTrash className="w-3 h-3" />
                       </button>
                     </div>
                   ))}
@@ -648,8 +670,8 @@ export function CreateProductModal({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h4 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5">
-                  <Box className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>Arquivos 3D e Pacotes para Download</span>
+                  <TbBox className="w-3.5 h-3.5 text-indigo-500" />
+                  <span>Arquivos do produto</span>
                   {model3DFiles.length > 0 && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-500 text-white">
                       {model3DFiles.length} {model3DFiles.length === 1 ? 'arquivo' : 'arquivos'}
@@ -657,7 +679,7 @@ export function CreateProductModal({
                   )}
                 </h4>
                 <p className="text-[10px] text-zinc-500">
-                  Formatos suportados: <strong>.RBXM</strong>, <strong>.GLTF</strong>, <strong>.GLB</strong>, <strong>.OBJ</strong>, <strong>.FBX</strong>, <strong>.BLEND</strong>, <strong>.ZIP</strong>, texturas e materiais.
+                  Formatos aceitos · {acceptedFormats.join(', ')}
                 </p>
               </div>
 
@@ -666,7 +688,7 @@ export function CreateProductModal({
                   ref={modelInputRef}
                   type="file"
                   multiple
-                  accept=".rbxm,.rbxmx,.rbx,.glb,.gltf,.obj,.fbx,.blend,.zip,.rar,.7z,.dae,.stl,.ply,.3ds,.mtl,.bin,.png,.jpg,.jpeg,.webp,.tga,.dds"
+                  accept={acceptedFormats.join(',')}
                   onChange={handleUploadModel3D}
                   className="hidden"
                 />
@@ -677,18 +699,29 @@ export function CreateProductModal({
                   className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {isUploadingModel ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <TbLoader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
-                    <Upload className="w-3.5 h-3.5" />
+                    <TbUpload className="w-3.5 h-3.5" />
                   )}
-                  <span>{model3DFiles.length > 0 ? '+ Adicionar Arquivos 3D' : 'Upload Arquivos 3D'}</span>
+                  <span>{model3DFiles.length > 0 ? 'Adicionar arquivos' : 'Enviar arquivos'}</span>
                 </button>
               </div>
             </div>
+            {assetRules && (
+              <div className="text-xs text-zinc-600 dark:text-zinc-300 space-y-1">
+                <p>{assetRules.guidance}</p>
+                <p>Anexos obrigatórios · {assetRules.required.map(([label]) => label).join(', ')}
+                  {assetType === 'textures' ? ', imagem de prévia' : ''}.
+                </p>
+                <p>Até 20 arquivos por envio e 100 MB por arquivo.</p>
+              </div>
+            )}
 
+
+            <p className="text-xs text-muted-foreground">Para mostrar a skin no card, envie um GLB com as texturas incorporadas ou anexe o modelo com os arquivos de textura e material originais. Se enviar ZIP, mantenha o modelo e as texturas no pacote. Para arquivos nativos do Roblox, envie uma imagem de capa.</p>
             {/* Aviso explicativo sobre compras e downloads */}
             <div className="p-2.5 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40 text-[11px] text-indigo-700 dark:text-indigo-300 flex items-start gap-2">
-              <FolderArchive className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+              <TbFileZip className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
               <span>
                 <strong>Regra de Download do Comprador:</strong> Se você anexar mais de um arquivo, o comprador poderá baixar todos os arquivos compactados em uma única pasta <strong>.ZIP</strong> ou baixar arquivos individuais após a compra.
               </span>
@@ -757,9 +790,9 @@ export function CreateProductModal({
                               title="Capturar foto 3D isométrica e salvar como foto principal / capa do produto"
                             >
                               {isGenerating3DThumb ? (
-                                <Loader2 className="w-3 h-3 animate-spin text-emerald-500" />
+                                <TbLoader2 className="w-3 h-3 animate-spin text-emerald-500" />
                               ) : (
-                                <Camera className="w-3 h-3" />
+                                <TbCamera className="w-3 h-3" />
                               )}
                               <span>{isGenerating3DThumb ? 'Renderizando...' : 'Gerar Capa'}</span>
                             </button>
@@ -774,7 +807,7 @@ export function CreateProductModal({
                               }}
                               className="px-2 py-1 rounded-lg bg-[#00a2ff]/10 hover:bg-[#00a2ff]/20 text-[#00a2ff] text-[10px] font-bold transition-colors flex items-center gap-1 cursor-pointer"
                             >
-                              <Eye className="w-3 h-3" />
+                              <TbEye className="w-3 h-3" />
                               <span>{preview3DOpen && isPrimary ? 'Fechar 3D' : 'Visualizar'}</span>
                             </button>
                           )}
@@ -785,7 +818,7 @@ export function CreateProductModal({
                             className="p-1 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                             title="Remover arquivo"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <TbTrash className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
@@ -801,6 +834,7 @@ export function CreateProductModal({
                     </span>
                     <Product3DViewer
                       modelUrl={model3DUrl}
+                      files={model3DFiles}
                       filename={model3DFilename}
                       format={model3DFormat}
                       className="h-64 aspect-auto"
@@ -850,17 +884,17 @@ export function CreateProductModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || isUploadingImage || isUploadingModel}
+              disabled={isSubmitting || isUploadingImage || isUploadingModel || isUploadingVideo}
               className="px-6 py-2.5 rounded-xl bg-[#00a2ff] hover:bg-[#008fe6] text-white text-xs font-bold shadow-md shadow-blue-500/20 flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <TbLoader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>Cadastrando no Banco...</span>
                 </>
               ) : (
                 <>
-                  <Check className="w-3.5 h-3.5" />
+                  <TbCheck className="w-3.5 h-3.5" />
                   <span>Salvar Produto no Banco</span>
                 </>
               )}

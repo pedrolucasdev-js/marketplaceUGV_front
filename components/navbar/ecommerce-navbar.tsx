@@ -1,26 +1,26 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Package } from 'lucide-react';
+import { TbPackage } from 'react-icons/tb';
+import { ChatInboxLink } from '@/components/seller/chat/chat-inbox-link';
 import { NavbarTopBar } from './navbar-top-bar';
 import { NavbarBrand } from './navbar-brand';
 import { NavbarSearch } from './navbar-search';
 import { NavbarCartDropdown } from './navbar-cart-dropdown';
 import { NavbarUserMenu } from './navbar-user-menu';
 import { NavbarSubnav } from './navbar-subnav';
-import type { EcommerceNavbarProps, NavCartItem } from './types';
+import type { EcommerceNavbarProps } from './types';
 
 export function EcommerceNavbar({
   searchQuery = '',
   onSearchChange,
   onSearchSubmit,
   selectedCategory = 'all',
+  categories,
   onSelectCategory,
-  cartItemsCount,
-  cartItems: propCartItems,
-  onRemoveFromCart,
+  onCartItemRemoved,
   hideSubnav = false,
 }: EcommerceNavbarProps) {
   const router = useRouter();
@@ -33,40 +33,6 @@ export function EcommerceNavbar({
     setPrevSearchQuery(searchQuery);
     setLocalSearch(searchQuery);
   }
-
-  // Inicializa o carrinho local diretamente com os dados salvos em localStorage
-  const [localCart, setLocalCart] = useState<NavCartItem[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const savedCart = JSON.parse(localStorage.getItem('ugc_user_cart') || '[]');
-      return Array.isArray(savedCart) ? savedCart : [];
-    } catch {
-      return [];
-    }
-  });
-
-  // Ouve eventos externos de atualização do carrinho (outras abas ou componentes)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handleStorageChange = () => {
-      try {
-        const savedCart = JSON.parse(localStorage.getItem('ugc_user_cart') || '[]');
-        if (Array.isArray(savedCart)) {
-          setLocalCart(savedCart);
-        }
-      } catch {}
-    };
-
-    window.addEventListener('storage', handleStorageChange);
-    window.addEventListener('ugc_cart_updated', handleStorageChange);
-
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('ugc_cart_updated', handleStorageChange);
-    };
-  }, []);
-
 
   const handleSearchChange = (val: string) => {
     setLocalSearch(val);
@@ -91,9 +57,6 @@ export function EcommerceNavbar({
       router.push(`/client/produtos_view?category=${slug}`);
     }
   };
-
-  const currentCart = propCartItems || localCart;
-  const currentCount = cartItemsCount !== undefined ? cartItemsCount : currentCart.length;
 
   return (
     <header className="w-full sticky top-0 z-50 transition-colors duration-200">
@@ -122,15 +85,13 @@ export function EcommerceNavbar({
               className="p-2 rounded-xl text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-[#141620] transition-colors hidden sm:block"
               title="Histórico de Pedidos e Compras"
             >
-              <Package className="w-4 h-4" />
+              <TbPackage className="w-4 h-4" />
             </Link>
 
+            <ChatInboxLink />
+
             {/* Dropdown Mini-Gaveta do Carrinho */}
-            <NavbarCartDropdown
-              items={currentCart}
-              count={currentCount}
-              onRemoveItem={onRemoveFromCart}
-            />
+            <NavbarCartDropdown onItemRemoved={onCartItemRemoved} />
 
             {/* Menu do Usuário / Autenticação */}
             <NavbarUserMenu />
@@ -141,6 +102,7 @@ export function EcommerceNavbar({
       {/* 3. Sub-Navegação Horizontal de Categorias Rápidas */}
       {!hideSubnav && (
         <NavbarSubnav
+          categories={categories}
           selectedCategory={selectedCategory}
           onSelectCategory={handleCategoryClick}
         />

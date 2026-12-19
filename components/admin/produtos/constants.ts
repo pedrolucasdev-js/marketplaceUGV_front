@@ -11,6 +11,8 @@ export const ASSET_TYPE_OPTIONS: { value: AssetType; label: string }[] = [
 
 export const STATUS_OPTIONS: { value: ProductStatus; label: string; color: string }[] = [
   { value: 'published', label: 'Publicado (Visível na Loja)', color: 'text-emerald-700' },
+  { value: 'sold', label: 'Indisponível (Vendido)', color: 'text-rose-700' },
+  { value: 'reserved', label: 'Reservado para pagamento', color: 'text-amber-700' },
   { value: 'draft', label: 'Rascunho (Apenas Interno)', color: 'text-slate-600' },
   { value: 'pending_review', label: 'Pendente de Revisão', color: 'text-amber-700' },
   { value: 'archived', label: 'Arquivado', color: 'text-rose-700' },

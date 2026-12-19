@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#111427"/><stop offset="1" stop-color="#070812"/></linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a5b4fc"/><stop offset="1" stop-color="#6366f1"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f46e5"/><stop offset="1" stop-color="#312e81"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#3b0764"/></linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#6366f1" stroke-opacity=".15"/></pattern>
+  </defs>
+  <rect width="800" height="560" rx="24" fill="url(#bg)"/>
+  <rect y="48" width="800" height="512" fill="url(#grid)"/>
+  <rect width="800" height="48" rx="24" fill="#161a33"/><rect y="24" width="800" height="24" fill="#161a33"/>
+  <circle cx="28" cy="24" r="6" fill="#f43f5e"/><circle cx="48" cy="24" r="6" fill="#f59e0b"/><circle cx="68" cy="24" r="6" fill="#10b981"/>
+  <rect x="300" y="14" width="200" height="20" rx="10" fill="#0b0d1a"/>
+  <text x="400" y="29" fill="#94a3b8" font-family="sans-serif" font-size="12" text-anchor="middle">modelo_cubo.glb · 12.4k tris</text>
+  <path d="M120 430 L400 300 L680 430 L400 560Z" fill="#6366f1" fill-opacity=".08" stroke="#818cf8" stroke-opacity=".3"/>
+  <g>
+    <path d="M400 130 L540 200 L400 270 L260 200 Z" fill="url(#top)"/>
+    <path d="M260 200 L400 270 L400 430 L260 360 Z" fill="url(#left)"/>
+    <path d="M540 200 L400 270 L400 430 L540 360 Z" fill="url(#right)"/>
+    <g stroke="#e0e7ff" stroke-opacity=".55" stroke-width="1.5" fill="none">
+      <path d="M400 130 L540 200 L400 270 L260 200 Z M260 200 V360 L400 430 L540 360 V200 M400 270 V430"/>
+      <path d="M330 165 L470 235 M470 165 L330 235 M260 280 L400 350 L540 280 M330 235 V395 M470 235 V395"/>
+    </g>
+    <g fill="#fff"><circle cx="400" cy="130" r="4"/><circle cx="540" cy="200" r="4"/><circle cx="260" cy="200" r="4"/><circle cx="400" cy="270" r="4"/><circle cx="260" cy="360" r="4"/><circle cx="540" cy="360" r="4"/><circle cx="400" cy="430" r="4"/></g>
+  </g>
+  <g transform="translate(720 110)">
+    <circle r="40" fill="#0b0d1a" stroke="#1e2240"/>
+    <path d="M0 0 L0 -28" stroke="#22c55e" stroke-width="3"/><path d="M0 0 L24 14" stroke="#ef4444" stroke-width="3"/><path d="M0 0 L-24 14" stroke="#3b82f6" stroke-width="3"/>
+    <text y="-32" fill="#22c55e" font-family="sans-serif" font-size="11" text-anchor="middle">Y</text>
+  </g>
+  <g font-family="sans-serif" font-size="12">
+    <rect x="24" y="72" width="150" height="120" rx="12" fill="#0b0d1a" stroke="#1e2240"/>
+    <text x="40" y="98" fill="#e2e8f0" font-weight="700">Propriedades</text>
+    <text x="40" y="124" fill="#94a3b8">Vértices</text><text x="158" y="124" fill="#a5b4fc" text-anchor="end">6.218</text>
+    <text x="40" y="148" fill="#94a3b8">Texturas</text><text x="158" y="148" fill="#a5b4fc" text-anchor="end">4K PBR</text>
+    <text x="40" y="172" fill="#94a3b8">Formato</text><text x="158" y="172" fill="#a5b4fc" text-anchor="end">GLB / FBX</text>
+  </g>
+  <g transform="translate(250 500)" font-family="sans-serif" font-size="12">
+    <rect width="300" height="40" rx="20" fill="#0b0d1a" stroke="#1e2240"/>
+    <circle cx="40" cy="20" r="10" fill="#6366f1"/><circle cx="110" cy="20" r="10" fill="#1e2240"/><circle cx="180" cy="20" r="10" fill="#1e2240"/><circle cx="250" cy="20" r="10" fill="#1e2240"/>
+    <path d="M36 16 l8 4 -8 4z" fill="#fff"/>
+  </g>
+</svg>

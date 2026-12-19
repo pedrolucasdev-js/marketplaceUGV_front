@@ -1,8 +1,11 @@
 'use client';
 
+import { HeroBannerMedia, HeroMedia } from '@/components/hero-media';
+import heroFrame from '@/components/hero-frame.module.css';
+
 import React from 'react';
-import { Sparkles, ArrowRight } from 'lucide-react';
-import { HeroLayoutMode, HeroTextAlign, resolveFileUrl } from '@/lib/api';
+import { TbArrowRight, TbTag } from 'react-icons/tb';
+import { HeroLayoutMode, HeroTextAlign } from '@/lib/api';
 
 interface HeroPreviewProps {
   previewDevice: 'desktop' | 'mobile';
@@ -12,6 +15,7 @@ interface HeroPreviewProps {
   imageUrl: string;
   overlayOpacity: number;
   textAlign: HeroTextAlign;
+  showText?: boolean;
   tag: string;
   badge: string;
   title: string;
@@ -30,6 +34,7 @@ export function HeroPreview({
   imageUrl,
   overlayOpacity,
   textAlign,
+  showText = true,
   tag,
   badge,
   title,
@@ -40,18 +45,18 @@ export function HeroPreview({
   secondaryText,
 }: HeroPreviewProps) {
   return (
-    <div className="bg-[#0b0d13] rounded-3xl border border-zinc-800 p-4 sm:p-6 shadow-2xl relative overflow-hidden text-white">
+    <div className="bg-[#0b0d13] rounded-xl border border-zinc-800 p-4 sm:p-6 shadow-2xl relative overflow-hidden text-white">
       {/* Barra de Controle do Preview */}
       <div className="flex items-center justify-between pb-4 mb-4 border-b border-zinc-800/80">
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-xs font-bold text-zinc-300 tracking-wide uppercase">
+          <span className="text-xs font-semibold text-zinc-300 ">
             Pré-visualização em Tempo Real (Loja)
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="flex items-center p-1 rounded-xl bg-zinc-900 border border-zinc-800">
+          <div className="flex items-center p-1 rounded-lg bg-zinc-900 border border-zinc-800">
             <button
               type="button"
               onClick={() => setPreviewDevice('desktop')}
@@ -80,20 +85,15 @@ export function HeroPreview({
 
       {/* CONTAINER DO HERO PREVIEW */}
       <div
-        className={`mx-auto transition-all duration-300 ${
+        className={`${heroFrame.container} mx-auto transition-all duration-300 ${
           previewDevice === 'mobile' ? 'max-w-sm' : 'w-full'
         }`}
       >
         {layoutMode === 'banner_background' ? (
           /* MODO 1: BANNER ATRÁS (FULL BACKGROUND BANNER) */
-          <div className="relative rounded-2xl overflow-hidden min-h-[360px] sm:min-h-[420px] flex items-center p-6 sm:p-12 border border-zinc-800/80 shadow-2xl bg-zinc-950">
+          <div className={`${heroFrame.frame} flex items-center rounded-xl border border-zinc-800/80 bg-zinc-950 shadow-2xl`}>
             {bannerUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={resolveFileUrl(bannerUrl)}
-                alt="Banner Hero"
-                className="absolute inset-0 w-full h-full object-cover object-center"
-              />
+              <HeroBannerMedia src={bannerUrl} alt="Banner Hero" />
             ) : (
               <div className="absolute inset-0 bg-gradient-to-r from-blue-900 via-indigo-950 to-purple-950" />
             )}
@@ -101,7 +101,7 @@ export function HeroPreview({
             {/* Máscara de Sobreposição com Opacidade Configurável */}
             <div
               className="absolute inset-0 bg-black transition-opacity"
-              style={{ opacity: overlayOpacity / 100 }}
+              style={{ opacity: showText ? overlayOpacity / 100 : 0 }}
             />
 
             {/* Glows Decorativos */}
@@ -110,7 +110,8 @@ export function HeroPreview({
 
             {/* Conteúdo Sobreposto */}
             <div
-              className={`relative z-10 w-full max-w-3xl space-y-4 ${
+              hidden={!showText}
+              className={`${heroFrame.copy} relative z-10 w-full max-w-3xl ${
                 textAlign === 'center'
                   ? 'mx-auto text-center items-center'
                   : textAlign === 'right'
@@ -119,13 +120,13 @@ export function HeroPreview({
               }`}
             >
               {tag && (
-                <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-300 text-[10px] font-bold tracking-wider uppercase backdrop-blur-md">
-                  <Sparkles className="w-3 h-3 text-blue-400" />
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-300 text-[10px] font-semibold backdrop-blur-md">
+                  <TbTag className="w-3 h-3 text-blue-400" />
                   <span>{tag}</span>
                 </div>
               )}
 
-              <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-[1.15] drop-shadow-lg">
+              <h2 className={`${heroFrame.title} font-semibold text-white tracking-tight drop-shadow-lg`}>
                 {title || 'Título Principal'}
               </h2>
 
@@ -136,7 +137,7 @@ export function HeroPreview({
               )}
 
               <div
-                className={`pt-2 flex flex-wrap items-center gap-3 ${
+                className={`flex flex-wrap items-center gap-2 ${
                   textAlign === 'center'
                     ? 'justify-center'
                     : textAlign === 'right'
@@ -145,13 +146,13 @@ export function HeroPreview({
                 }`}
               >
                 {buttonText && (
-                  <div className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg shadow-blue-500/30 flex items-center gap-2 cursor-pointer">
+                  <div className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-lg flex items-center gap-2 cursor-pointer">
                     <span>{buttonText}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <TbArrowRight className="w-3.5 h-3.5" />
                   </div>
                 )}
                 {showSecondaryButton && secondaryText && (
-                  <div className="px-4 py-2.5 rounded-xl bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200 border border-zinc-700/80 text-xs font-semibold backdrop-blur-md cursor-pointer">
+                  <div className="px-4 py-2.5 rounded-lg bg-zinc-900/80 hover:bg-zinc-800 text-zinc-200 border border-zinc-700/80 text-xs font-semibold backdrop-blur-md cursor-pointer">
                     {secondaryText}
                   </div>
                 )}
@@ -160,19 +161,19 @@ export function HeroPreview({
           </div>
         ) : (
           /* MODO 2: IMAGEM ÚNICA NO CANTO (SPLIT HERO) */
-          <div className="relative rounded-2xl overflow-hidden min-h-[360px] sm:min-h-[420px] p-6 sm:p-10 border border-zinc-800/80 shadow-2xl bg-gradient-to-br from-[#0c0f17] via-[#090b10] to-[#0d0f18] flex flex-col lg:flex-row items-center justify-between gap-8">
+          <div className={`${heroFrame.frame} ${heroFrame.split} ${showText ? '' : heroFrame.onlyMedia} rounded-xl border border-zinc-800/80 bg-gradient-to-br from-[#0c0f17] via-[#090b10] to-[#0d0f18] shadow-2xl`}>
             <div className="absolute top-0 right-1/4 w-80 h-80 bg-blue-600/10 rounded-full blur-[120px] pointer-events-none" />
 
             {/* Texto à Esquerda */}
-            <div className="flex-1 space-y-4 z-10 w-full text-left">
+            <div hidden={!showText} className={`${heroFrame.copy} relative z-10 w-full text-left`}>
               {tag && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-400 text-[10px] font-bold tracking-wider uppercase">
-                  <Sparkles className="w-3 h-3 text-blue-400" />
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-400 text-[10px] font-semibold ">
+                  <TbTag className="w-3 h-3 text-blue-400" />
                   <span>{tag}</span>
                 </div>
               )}
 
-              <h2 className="text-2xl sm:text-4xl font-black text-white tracking-tight leading-[1.15]">
+              <h2 className={`${heroFrame.title} font-semibold text-white tracking-tight`}>
                 {title || 'Título Principal'}
               </h2>
 
@@ -182,15 +183,15 @@ export function HeroPreview({
                 </p>
               )}
 
-              <div className="pt-2 flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 {buttonText && (
-                  <div className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg shadow-blue-500/30 flex items-center gap-2 cursor-pointer">
+                  <div className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shadow-lg flex items-center gap-2 cursor-pointer">
                     <span>{buttonText}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <TbArrowRight className="w-3.5 h-3.5" />
                   </div>
                 )}
                 {showSecondaryButton && secondaryText && (
-                  <div className="px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs font-semibold cursor-pointer">
+                  <div className="px-4 py-2.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 text-xs font-semibold cursor-pointer">
                     {secondaryText}
                   </div>
                 )}
@@ -198,21 +199,18 @@ export function HeroPreview({
             </div>
 
             {/* Imagem Única de Destaque no Canto Direito */}
-            <div className="relative shrink-0 w-full sm:w-80 lg:w-96 flex items-center justify-center z-10">
-              <div className="relative w-full aspect-4/3 rounded-2xl bg-zinc-900/60 border border-zinc-800 p-4 flex items-center justify-center overflow-hidden group shadow-xl">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={resolveFileUrl(imageUrl || '/images/hero-wings.jpg')}
-                  alt="Destaque Hero"
-                  className="w-full h-full object-contain drop-shadow-[0_20px_30px_rgba(0,112,243,0.3)] transition-transform duration-500 group-hover:scale-105"
-                />
+            <div className={`${heroFrame.media} relative z-10 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60 p-3 shadow-xl group`}>
+              <HeroMedia
+                src={imageUrl || '/images/hero-wings.jpg'}
+                alt="Destaque Hero"
+                className="w-full h-full object-contain drop-shadow-[0_20px_30px_rgba(0,112,243,0.3)] transition-transform duration-500 group-hover:scale-105"
+              />
 
-                {badge && (
-                  <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-zinc-900/90 border border-zinc-700/80 text-[10px] font-bold text-zinc-200 backdrop-blur-md shadow-lg">
-                    {badge}
-                  </div>
-                )}
-              </div>
+              {showText && badge && (
+                <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-zinc-900/90 border border-zinc-700/80 text-[10px] font-semibold text-zinc-200 backdrop-blur-md shadow-lg">
+                  {badge}
+                </div>
+              )}
             </div>
           </div>
         )}

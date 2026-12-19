@@ -1,25 +1,11 @@
 'use client';
 
+import { useCart } from '@/hooks/use-cart';
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import {
-  Mail,
-  Heart,
-  Receipt,
-  ShoppingCart,
-  ArrowLeft,
-  CheckCircle2,
-  ExternalLink,
-  Loader2,
-  Camera,
-  Search,
-  User as UserIcon,
-  Save,
-  ShieldCheck,
-  Link as LinkIcon,
-} from 'lucide-react';
+import { TbMail, TbHeart, TbReceipt, TbShoppingCart, TbArrowLeft, TbCircleCheck, TbExternalLink, TbLoader2, TbCamera, TbSearch, TbUser as UserIcon, TbDeviceFloppy, TbShieldCheck, TbLink as LinkIcon } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
-import { resolveFileUrl, uploadImage, updateProfile, Product, getProducts } from '@/lib/api';
+import { resolveFileUrl, uploadImage, updateProfile, Product, getProducts, getMyOrders } from '@/lib/api';
 import { EcommerceNavbar } from '@/components/ecommerce-navbar';
 import { ProductCard } from '@/components/product/product-card';
 
@@ -42,15 +28,24 @@ export default function ClientPerfilPage() {
     return [];
   });
 
-  const [ordersCount] = useState<number>(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const orders = JSON.parse(localStorage.getItem('ugc_user_orders') || '[]');
-      return Array.isArray(orders) ? orders.length : 0;
-    } catch {
-      return 0;
-    }
-  });
+  const userId = user?.user_id;
+  const [orderTotal, setOrderTotal] = useState<{ userId: number; count: number }>();
+  const ordersCount = orderTotal && orderTotal.userId === userId ? orderTotal.count : '—';
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+
+    void getMyOrders().then((response) => {
+      if (active && response.success) {
+        setOrderTotal({ userId, count: response.data.length });
+      }
+    }).catch(() => {
+      if (active) setOrderTotal(undefined);
+    });
+
+    return () => { active = false; };
+  }, [userId]);
 
   const [favoritesCount, setFavoritesCount] = useState<number>(() => {
     if (typeof window === 'undefined') return 0;
@@ -66,17 +61,7 @@ export default function ClientPerfilPage() {
     return 0;
   });
 
-  const [cartCount] = useState<number>(() => {
-    if (typeof window === 'undefined') return 0;
-    try {
-      const cart = JSON.parse(localStorage.getItem('ugc_user_cart') || '[]');
-      return Array.isArray(cart)
-        ? cart.reduce((acc: number, item: { quantity?: number }) => acc + (item.quantity || 1), 0)
-        : 0;
-    } catch {
-      return 0;
-    }
-  });
+  const { count: cartCount } = useCart();
 
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [profileToast, setProfileToast] = useState<string | null>(null);
@@ -215,7 +200,7 @@ export default function ClientPerfilPage() {
             href="/client/home"
             className="text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white flex items-center gap-1 font-medium transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <TbArrowLeft className="w-3.5 h-3.5" />
             <span>Voltar ao Catálogo do Mercado</span>
           </Link>
         </div>
@@ -223,7 +208,7 @@ export default function ClientPerfilPage() {
         {/* Toast Notificação */}
         {(profileToast || toastMessage) && (
           <div className="fixed bottom-6 right-6 z-50 p-4 rounded-2xl bg-slate-900 dark:bg-zinc-800 text-white border border-slate-700 shadow-xl flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-bottom-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <TbCircleCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{profileToast || toastMessage}</span>
           </div>
         )}
@@ -258,9 +243,9 @@ export default function ClientPerfilPage() {
                     title="Alterar foto de perfil por arquivo"
                   >
                     {isUploadingAvatar ? (
-                      <Loader2 className="w-5 h-5 animate-spin mb-1 text-indigo-400" />
+                      <TbLoader2 className="w-5 h-5 animate-spin mb-1 text-indigo-400" />
                     ) : (
-                      <Camera className="w-5 h-5 mb-1" />
+                      <TbCamera className="w-5 h-5 mb-1" />
                     )}
                     <span>{isUploadingAvatar ? 'Enviando...' : 'Trocar Foto'}</span>
                     <input
@@ -283,10 +268,10 @@ export default function ClientPerfilPage() {
                     </h1>
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${user?.role === 'creator'
-                          ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
-                          : user?.role === 'admin'
-                            ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300'
-                            : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                        ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
+                        : user?.role === 'admin'
+                          ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300'
+                          : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
                         }`}
                     >
                       {user?.role === 'creator'
@@ -298,7 +283,7 @@ export default function ClientPerfilPage() {
                   </div>
 
                   <p className="text-xs text-slate-500 dark:text-zinc-400 flex items-center justify-center sm:justify-start gap-1.5">
-                    <Mail className="w-3.5 h-3.5" />
+                    <TbMail className="w-3.5 h-3.5" />
                     <span className="truncate">{user?.email || 'email@exemplo.com'}</span>
                   </p>
 
@@ -315,7 +300,7 @@ export default function ClientPerfilPage() {
                       href={`/client/vendedor/${user.user_id}`}
                       className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <TbExternalLink className="w-3.5 h-3.5" />
                       <span>Ver Vitrine Pública</span>
                     </Link>
                   </div>
@@ -330,7 +315,7 @@ export default function ClientPerfilPage() {
                 >
                   <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400">
                     <span className="text-xs font-medium">Meus Pedidos Feitos</span>
-                    <Receipt className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    <TbReceipt className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                   </div>
                   <div className="text-2xl font-black text-slate-900 dark:text-white">{ordersCount}</div>
                   <span className="text-[11px] text-slate-400 dark:text-zinc-500">Compras registradas na loja</span>
@@ -339,7 +324,7 @@ export default function ClientPerfilPage() {
                 <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-200 dark:border-zinc-800 space-y-1 block shadow-xs">
                   <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400">
                     <span className="text-xs font-medium">Itens Favoritos</span>
-                    <Heart className="w-4 h-4 text-red-500 fill-red-500" />
+                    <TbHeart className="w-4 h-4 text-red-500 fill-red-500" />
                   </div>
                   <div className="text-2xl font-black text-slate-900 dark:text-white">{favoritesCount}</div>
                   <span className="text-[11px] text-slate-400 dark:text-zinc-500">Salvos na sua lista</span>
@@ -351,7 +336,7 @@ export default function ClientPerfilPage() {
                 >
                   <div className="flex items-center justify-between text-slate-500 dark:text-zinc-400">
                     <span className="text-xs font-medium">No Carrinho</span>
-                    <ShoppingCart className="w-4 h-4 text-[#00a2ff]" />
+                    <TbShoppingCart className="w-4 h-4 text-[#00a2ff]" />
                   </div>
                   <div className="text-2xl font-black text-slate-900 dark:text-white">{cartCount}</div>
                   <span className="text-[11px] text-slate-400 dark:text-zinc-500">Prontos para checkout</span>
@@ -363,12 +348,12 @@ export default function ClientPerfilPage() {
             <div className="rounded-3xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-[#12141c] p-6 sm:p-8 space-y-6 shadow-xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 dark:border-zinc-800 gap-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
-                  <Heart className="w-4 h-4 fill-red-500 text-red-500" />
+                  <TbHeart className="w-4 h-4 fill-red-500 text-red-500" />
                   <span>Sua Lista de Favoritos ({filteredFavorites.length})</span>
                 </div>
 
                 <div className="relative w-full sm:w-72">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-zinc-500" />
+                  <TbSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 dark:text-zinc-500" />
                   <input
                     type="text"
                     placeholder="Filtrar nesta lista de favoritos..."
@@ -381,13 +366,13 @@ export default function ClientPerfilPage() {
 
               {isLoadingProducts ? (
                 <div className="min-h-[180px] flex flex-col items-center justify-center text-slate-500 dark:text-zinc-400 gap-2">
-                  <Loader2 className="w-6 h-6 animate-spin text-[#00a2ff]" />
+                  <TbLoader2 className="w-6 h-6 animate-spin text-[#00a2ff]" />
                   <span className="text-xs font-medium">Carregando itens favoritos...</span>
                 </div>
               ) : filteredFavorites.length === 0 ? (
                 <div className="min-h-[180px] flex flex-col items-center justify-center text-center p-6 space-y-3 rounded-2xl bg-slate-50 dark:bg-zinc-900/40 border border-slate-200 dark:border-zinc-800">
                   <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/40 text-red-500 flex items-center justify-center shadow-inner">
-                    <Heart className="w-6 h-6 fill-red-500/20" />
+                    <TbHeart className="w-6 h-6 fill-red-500/20" />
                   </div>
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     Sua lista de favoritos está vazia
@@ -482,21 +467,6 @@ export default function ClientPerfilPage() {
                   />
                 </div>
 
-                {/* Roblox Username ou ID */}
-                <div className="space-y-1.5">
-                  <label className="font-semibold text-slate-700 dark:text-zinc-300 flex items-center gap-1.5">
-                    <LinkIcon className="w-3.5 h-3.5 text-indigo-500" />
-                    <span>Roblox ID ou Nome de Usuário</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={formRobloxId}
-                    onChange={(e) => setFormRobloxId(e.target.value)}
-                    placeholder="Ex: PedroGamer123"
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-[#181a24] text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors"
-                  />
-                </div>
-
                 {/* Link Perfil Roblox */}
                 <div className="space-y-1.5">
                   <label className="font-semibold text-slate-700 dark:text-zinc-300">
@@ -511,21 +481,6 @@ export default function ClientPerfilPage() {
                   />
                 </div>
 
-                {/* Chave Pix para Reembolsos ou Pagamentos */}
-                <div className="space-y-1.5">
-                  <label className="font-semibold text-slate-700 dark:text-zinc-300 flex items-center justify-between">
-                    <span>Chave PIX</span>
-                    <span className="text-[10px] text-slate-400 font-normal">Para repasses</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={formPixKey}
-                    onChange={(e) => setFormPixKey(e.target.value)}
-                    placeholder="CPF, Email, Telefone ou Aleatória"
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-[#181a24] text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500 transition-colors"
-                  />
-                </div>
-
                 {/* Botão de Salvar Alterações */}
                 <button
                   type="submit"
@@ -534,12 +489,12 @@ export default function ClientPerfilPage() {
                 >
                   {isSavingProfile ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <TbLoader2 className="w-4 h-4 animate-spin" />
                       <span>Salvando alterações...</span>
                     </>
                   ) : (
                     <>
-                      <Save className="w-4 h-4" />
+                      <TbDeviceFloppy className="w-4 h-4" />
                       <span>Salvar Informações</span>
                     </>
                   )}
@@ -550,7 +505,7 @@ export default function ClientPerfilPage() {
             {/* Card Informativo de Segurança */}
             <div className="p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40 text-[11px] text-slate-600 dark:text-zinc-400 space-y-2">
               <div className="flex items-center gap-1.5 font-bold text-indigo-700 dark:text-indigo-400">
-                <ShieldCheck className="w-4 h-4" />
+                <TbShieldCheck className="w-4 h-4" />
                 <span>Privacidade & Segurança</span>
               </div>
               <p className="leading-relaxed">

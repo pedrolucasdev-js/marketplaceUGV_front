@@ -7,8 +7,6 @@ export { NavbarUserMenu } from './navbar-user-menu';
 export { NavbarSubnav } from './navbar-subnav';
 export { CATEGORIES_LIST, TOP_BAR_ANNOUNCEMENT } from './constants';
 export type {
-  CartItemProduct,
-  NavCartItem,
   CategoryItem,
   EcommerceNavbarProps,
 } from './types';

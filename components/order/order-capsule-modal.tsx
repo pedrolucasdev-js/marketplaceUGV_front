@@ -1,30 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  X,
-  Download,
-  FolderArchive,
-  Folder,
-  FolderOpen,
-  FolderDown,
-  FileCode2,
-  Check,
-  ShieldCheck,
-  ShieldAlert,
-  Lock,
-  Package,
-  AlertTriangle,
-  Loader2,
-  Ban,
-  ExternalLink,
-} from 'lucide-react';
+import { TbX, TbDownload, TbFileZip, TbFolder, TbFolderOpen, TbFileCode2, TbCheck, TbShieldCheck, TbShieldExclamation, TbLock, TbPackage, TbAlertTriangle, TbLoader2, TbBan, TbExternalLink } from 'react-icons/tb';
 import {
   Order,
   OrderItem,
   resolveFileUrl,
-  getDownload3DUrl,
-  markOrderDownloaded,
+  fetchPurchasedFile,
 } from '@/lib/api';
 import { formatBRL } from '@/lib/currency';
 import { ProductPlaceholder } from '@/components/product/product-icons';
@@ -61,7 +43,6 @@ export function OrderFilesModal({
     item?: OrderItem;
     fileIndex?: number;
     filename?: string;
-    isPackage?: boolean;
   } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
 
@@ -105,7 +86,7 @@ export function OrderFilesModal({
   // Clique em baixar: se ainda não baixou, pede confirmação de renúncia ao reembolso
   const handleInitiateDownload = (
     item: OrderItem,
-    opts?: { fileIndex?: number; filename?: string; isPackage?: boolean }
+    opts?: { fileIndex?: number; filename?: string }
   ) => {
     if (isRefunded) {
       onShowToast('Não é possível baixar arquivos de um pedido reembolsado.');
@@ -124,7 +105,6 @@ export function OrderFilesModal({
         item,
         fileIndex: opts?.fileIndex,
         filename: opts?.filename,
-        isPackage: opts?.isPackage,
       });
       return;
     }
@@ -134,38 +114,11 @@ export function OrderFilesModal({
   };
 
   // Clique em baixar pacote completo de todos os itens do pedido
-  const handleDownloadAllPackage = () => {
-    if (isRefunded) {
-      onShowToast('Não é possível baixar arquivos de um pedido reembolsado.');
-      return;
-    }
-
-    const firstItem = items[0];
-    const targetProductId = firstItem?.product_id || firstItem?.product?.item_id || 0;
-
-    if (!targetProductId) {
-      onShowToast('Nenhum arquivo digital disponível neste pedido.');
-      return;
-    }
-
-    if (!orderDownloaded) {
-      setDownloadConfirmTarget({
-        productId: targetProductId,
-        productTitle: `Todos os Arquivos do Pedido #${order.order_id}`,
-        item: firstItem,
-        isPackage: true,
-      });
-      return;
-    }
-
-    executeDownload(firstItem, targetProductId, { isPackage: true });
-  };
-
   // Executa o download real e marca como baixado
   const executeDownload = async (
     item?: OrderItem,
     productId?: number,
-    opts?: { fileIndex?: number; filename?: string; isPackage?: boolean }
+    opts?: { fileIndex?: number; filename?: string }
   ) => {
     const targetProductId = productId || item?.product_id || item?.product?.item_id || 0;
     if (!targetProductId) {
@@ -177,8 +130,15 @@ export function OrderFilesModal({
     const now = new Date().toISOString();
 
     try {
-      // 1. Marca no backend
-      await markOrderDownloaded(order.order_id, item?.order_item_id);
+      const download = await fetchPurchasedFile(targetProductId, opts);
+      const href = URL.createObjectURL(download.blob);
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = download.filename;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 30_000);
 
       // 2. Atualiza localStorage
       try {
@@ -214,30 +174,10 @@ export function OrderFilesModal({
       };
       onOrderUpdated(updatedOrder);
 
-      // 4. Inicia o download no navegador
-      const downloadUrl = getDownload3DUrl(targetProductId, {
-        fileIndex: opts?.fileIndex,
-        filename: opts?.filename,
-      });
-      window.open(downloadUrl, '_blank');
-
-      setDownloadConfirmTarget(null);
-      onShowToast('Download iniciado! O direito ao reembolso deste pedido foi encerrado.');
-    } catch {
-      // Fallback: abre download mesmo se falhar request de status
-      const downloadUrl = getDownload3DUrl(targetProductId, {
-        fileIndex: opts?.fileIndex,
-        filename: opts?.filename,
-      });
-      window.open(downloadUrl, '_blank');
-
-      const updatedOrder: Order = {
-        ...order,
-        downloaded_at: now,
-      };
-      onOrderUpdated(updatedOrder);
       setDownloadConfirmTarget(null);
       onShowToast('Download iniciado.');
+    } catch (error) {
+      onShowToast(error instanceof Error ? error.message : 'Não foi possível baixar os arquivos.');
     } finally {
       setIsDownloading(false);
     }
@@ -250,7 +190,7 @@ export function OrderFilesModal({
         <div className="px-5 sm:px-6 py-4 border-b border-zinc-100 bg-zinc-50/70 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 border border-amber-500/20 flex items-center justify-center shrink-0">
-              <FolderArchive className="w-5 h-5" />
+              <TbFileZip className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -272,7 +212,7 @@ export function OrderFilesModal({
             className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200/60 transition-colors cursor-pointer"
             title="Fechar"
           >
-            <X className="w-5 h-5" />
+            <TbX className="w-5 h-5" />
           </button>
         </div>
 
@@ -280,7 +220,7 @@ export function OrderFilesModal({
         <div className="px-5 sm:px-6 pt-4">
           {isRefunded ? (
             <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
-              <Ban className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <TbBan className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold block text-rose-950">Pedido Reembolsado</span>
                 <p className="text-[11px] text-rose-800 leading-relaxed">
@@ -290,7 +230,7 @@ export function OrderFilesModal({
             </div>
           ) : orderDownloaded ? (
             <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
-              <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <TbLock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold block text-amber-950">Arquivos Já Baixados (Sem Reembolso)</span>
                 <p className="text-[11px] text-amber-800 leading-relaxed">
@@ -300,7 +240,7 @@ export function OrderFilesModal({
             </div>
           ) : (
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <TbShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold block text-emerald-950">Arquivos Prontos para Download</span>
                 <p className="text-[11px] text-emerald-800 leading-relaxed">
@@ -311,40 +251,10 @@ export function OrderFilesModal({
           )}
         </div>
 
-        {/* Botão de Download do Pacote Completo (se houver mais de 1 item e não reembolsado) */}
-        {items.length > 1 && !isRefunded && (
-          <div className="px-5 sm:px-6 pt-3">
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent border border-amber-500/20 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-700 flex items-center justify-center shrink-0">
-                  <FolderDown className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="font-bold text-xs text-zinc-900 block">
-                    Baixar Pasta Completa ({items.length} Itens em ZIP)
-                  </span>
-                  <span className="text-[11px] text-zinc-500">
-                    Inclui todos os modelos 3D e texturas deste pedido
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleDownloadAllPackage}
-                className="w-full sm:w-auto h-9 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 shrink-0"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Baixar Todos (ZIP)</span>
-              </button>
-            </div>
-          </div>
-        )}
-
         {/* Lista Simples e Organizada dos Itens e Arquivos */}
         <div className="px-5 sm:px-6 py-4 overflow-y-auto space-y-3 flex-1">
           <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5 px-0.5">
-            <Package className="w-3.5 h-3.5 text-zinc-500" />
+            <TbPackage className="w-3.5 h-3.5 text-zinc-500" />
             <span>Itens Digitais Disponíveis ({items.length})</span>
           </div>
 
@@ -394,7 +304,7 @@ export function OrderFilesModal({
                         </span>
                         {itemDownloaded && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded">
-                            <Lock className="w-2.5 h-2.5 text-amber-600" />
+                            <TbLock className="w-2.5 h-2.5 text-amber-600" />
                             <span>Baixado</span>
                           </span>
                         )}
@@ -407,7 +317,7 @@ export function OrderFilesModal({
                     <div className="flex items-center justify-end shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-zinc-200/60">
                       {isRefunded ? (
                         <span className="text-xs text-rose-600 font-semibold flex items-center gap-1">
-                          <Ban className="w-3.5 h-3.5" />
+                          <TbBan className="w-3.5 h-3.5" />
                           <span>Revogado</span>
                         </span>
                       ) : files.length > 0 ? (
@@ -417,7 +327,7 @@ export function OrderFilesModal({
                           className="w-full sm:w-auto h-9 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
                           title={itemDownloaded ? 'Baixar novamente' : 'Baixar arquivo 3D'}
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          <TbDownload className="w-3.5 h-3.5" />
                           <span>
                             {itemDownloaded ? 'Baixar Novamente' : `Baixar (.${files[0]?.format || 'rbxm'})`}
                           </span>
@@ -461,7 +371,7 @@ export function OrderFilesModal({
                               }
                               className="px-2.5 py-1 rounded-lg bg-zinc-200/80 hover:bg-amber-600 hover:text-white text-zinc-700 text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer shrink-0"
                             >
-                              <Download className="w-3 h-3" />
+                              <TbDownload className="w-3 h-3" />
                               <span>Baixar</span>
                             </button>
                           )}
@@ -499,7 +409,7 @@ export function OrderFilesModal({
           <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full space-y-4 shadow-2xl border border-zinc-200 animate-in zoom-in-95">
             <div className="flex items-center gap-3">
               <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
+                <TbAlertTriangle className="w-5 h-5" />
               </div>
               <div>
                 <h4 className="text-base font-bold text-zinc-900">
@@ -516,7 +426,7 @@ export function OrderFilesModal({
                 Por se tratar de arquivos digitais entregues eletronicamente (modelos 3D e ativos digitais), o produto é considerado consumido no momento em que o download é iniciado.
               </p>
               <div className="p-2.5 rounded-lg bg-amber-100/70 border border-amber-300 font-bold text-amber-950 flex items-start gap-2">
-                <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <TbLock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 <span>
                   Você <span className="underline">não terá mais direito ao reembolso ou estorno</span> deste pedido após iniciar o download.
                 </span>
@@ -542,7 +452,6 @@ export function OrderFilesModal({
                     {
                       fileIndex: downloadConfirmTarget.fileIndex,
                       filename: downloadConfirmTarget.filename,
-                      isPackage: downloadConfirmTarget.isPackage,
                     }
                   )
                 }
@@ -551,12 +460,12 @@ export function OrderFilesModal({
               >
                 {isDownloading ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <TbLoader2 className="w-3.5 h-3.5 animate-spin" />
                     <span>Baixando...</span>
                   </>
                 ) : (
                   <>
-                    <Download className="w-3.5 h-3.5" />
+                    <TbDownload className="w-3.5 h-3.5" />
                     <span>Confirmar e Baixar</span>
                   </>
                 )}

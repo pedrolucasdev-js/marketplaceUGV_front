@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { CheckCircle2 } from 'lucide-react';
+import { TbCircleCheck } from 'react-icons/tb';
 import { openJivoChat } from '@/lib/jivo';
 import {
   FaqCategory,
@@ -62,7 +62,7 @@ export default function FaqPage() {
       {feedbackToast && (
         <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-bottom-5 fade-in duration-200">
           <div className="px-4 py-2.5 rounded-xl bg-[#141620] border border-zinc-700/80 text-white text-xs font-semibold shadow-2xl flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <TbCircleCheck className="w-4 h-4 text-emerald-400" />
             <span>{feedbackToast}</span>
           </div>
         </div>
@@ -109,7 +109,7 @@ export default function FaqPage() {
 
       <footer className="w-full border-t border-[#1c1f2a] bg-[#0b0d13] py-6 px-4 text-center text-xs text-zinc-500">
         <div className="max-w-[1400px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p>© 2026 Blox Tradder / UGC Marketplace. Todos os direitos reservados.</p>
+          <p>© 2026 · Todos os direitos reservados.</p>
           <div className="flex items-center gap-4 text-zinc-400">
             <Link href="/client/home" className="hover:text-white transition-colors">
               Marketplace

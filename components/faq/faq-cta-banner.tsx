@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { MessageSquare, ShoppingBag } from 'lucide-react';
+import { TbMessage, TbShoppingBag } from 'react-icons/tb';
 import { openJivoChat } from '@/lib/jivo';
 
 export function FaqCtaBanner() {
@@ -29,7 +29,7 @@ export function FaqCtaBanner() {
             onClick={() => openJivoChat()}
             className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xl shadow-blue-500/25 transition-all cursor-pointer active:scale-95"
           >
-            <MessageSquare className="w-4 h-4" />
+            <TbMessage className="w-4 h-4" />
             <span>Iniciar Chat com Suporte Jivo</span>
           </button>
 
@@ -37,7 +37,7 @@ export function FaqCtaBanner() {
             href="/client/home"
             className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-[#141622] hover:bg-[#1a1d2c] border border-zinc-800 text-zinc-300 hover:text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
           >
-            <ShoppingBag className="w-4 h-4 text-zinc-400" />
+            <TbShoppingBag className="w-4 h-4 text-zinc-400" />
             <span>Voltar ao Marketplace</span>
           </Link>
         </div>

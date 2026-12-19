@@ -2,7 +2,7 @@
 
 import React, { useEffect, useCallback, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trash2, AlertTriangle, X, Loader2, ShieldAlert } from 'lucide-react';
+import { TbTrash, TbAlertTriangle, TbX, TbLoader2, TbShieldExclamation } from 'react-icons/tb';
 
 export interface ConfirmDeleteModalProps {
   /** Se o modal está aberto */
@@ -129,9 +129,9 @@ export function ConfirmDeleteModal({
                     }`}
                 >
                   {isWarning ? (
-                    <AlertTriangle className="w-6 h-6 animate-pulse" />
+                    <TbAlertTriangle className="w-6 h-6 animate-pulse" />
                   ) : (
-                    <Trash2 className="w-6 h-6" />
+                    <TbTrash className="w-6 h-6" />
                   )}
                 </div>
               </div>
@@ -144,7 +144,7 @@ export function ConfirmDeleteModal({
                 aria-label="Fechar pop-up"
                 className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800/70 transition-colors disabled:opacity-40 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <TbX className="w-5 h-5" />
               </button>
             </div>
 
@@ -218,12 +218,12 @@ export function ConfirmDeleteModal({
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <TbLoader2 className="w-4 h-4 animate-spin" />
                     <span>Excluindo...</span>
                   </>
                 ) : (
                   <>
-                    <Trash2 className="w-4 h-4" />
+                    <TbTrash className="w-4 h-4" />
                     <span>{confirmText}</span>
                   </>
                 )}

@@ -13,6 +13,8 @@ import {
   getAuthSession,
   clearAuthSession,
   AUTH_SESSION_REJECTED,
+  toStoredUser,
+  sessionCookieAttributes,
 } from '@/lib/api';
 
 interface AuthContextType {
@@ -43,9 +45,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (res?.data && getAuthSession().token === sessionToken) {
         setUser(res.data);
         if (typeof window !== 'undefined') {
-          localStorage.setItem('ugc_auth_user', JSON.stringify(res.data));
-          document.cookie = `ugc_auth_role=${res.data.role}; path=/; max-age=86400; SameSite=Lax`;
-          document.cookie = `ugc_auth_masterrole=${res.data.masterrole ? 'true' : 'false'}; path=/; max-age=86400; SameSite=Lax`;
+          localStorage.setItem('ugc_auth_user', JSON.stringify(toStoredUser(res.data)));
+          document.cookie = `ugc_auth_role=${res.data.role}; ${sessionCookieAttributes()}`;
+          document.cookie = `ugc_auth_masterrole=${res.data.masterrole ? 'true' : 'false'}; ${sessionCookieAttributes()}`;
         }
         return res.data;
       }
@@ -60,12 +62,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!prev) return null;
       const merged = { ...prev, ...updatedData };
       if (typeof window !== 'undefined') {
-        localStorage.setItem('ugc_auth_user', JSON.stringify(merged));
+        localStorage.setItem('ugc_auth_user', JSON.stringify(toStoredUser(merged)));
         if (updatedData.role) {
-          document.cookie = `ugc_auth_role=${updatedData.role}; path=/; max-age=86400; SameSite=Lax`;
+          document.cookie = `ugc_auth_role=${updatedData.role}; ${sessionCookieAttributes()}`;
         }
         if (updatedData.masterrole !== undefined) {
-          document.cookie = `ugc_auth_masterrole=${updatedData.masterrole ? 'true' : 'false'}; path=/; max-age=86400; SameSite=Lax`;
+          document.cookie = `ugc_auth_masterrole=${updatedData.masterrole ? 'true' : 'false'}; ${sessionCookieAttributes()}`;
         }
       }
       return merged;
@@ -84,16 +86,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener(AUTH_SESSION_REJECTED, handleSessionRejected);
 
     const session = getAuthSession();
-    if (session.user && session.token) {
-      setUser(session.user);
+    if (session.token) {
       setToken(session.token);
-      document.cookie = `ugc_auth_token=${session.token}; path=/; max-age=86400; SameSite=Lax`;
-      document.cookie = `ugc_auth_role=${session.user.role}; path=/; max-age=86400; SameSite=Lax`;
-      document.cookie = `ugc_auth_masterrole=${session.user.masterrole ? 'true' : 'false'}; path=/; max-age=86400; SameSite=Lax`;
-
-      void refreshUser();
+      void refreshUser().finally(() => setIsLoading(false));
+    } else {
+      setIsLoading(false);
     }
-    setIsLoading(false);
     return () => window.removeEventListener(AUTH_SESSION_REJECTED, handleSessionRejected);
   }, [refreshUser, router]);
 

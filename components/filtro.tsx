@@ -1,14 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Check,
-  X,
-  Filter,
-} from 'lucide-react';
+import { TbChevronDown, TbChevronLeft, TbChevronRight, TbCheck, TbX, TbFilter } from 'react-icons/tb';
 import { AssetType } from '@/lib/api';
 
 export interface MarketFilterState {
@@ -120,7 +113,7 @@ export function Filtro({
             <option value="gear">Equipamentos</option>
             <option value="other">Outros</option>
           </select>
-          <ChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <TbChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
         {/* Dropdown de Criadores */}
@@ -138,7 +131,7 @@ export function Filtro({
             <option value="all">All Creators</option>
             {isCreator && <option value="mine">Meus Produtos (Criador)</option>}
           </select>
-          <ChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <TbChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
         {/* Dropdown de Preço */}
@@ -159,7 +152,7 @@ export function Filtro({
             <option value="25_100">25 a 100</option>
             <option value="above_100">Acima de 100</option>
           </select>
-          <ChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <TbChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
         {/* Dropdown Ordenar por */}
@@ -179,7 +172,7 @@ export function Filtro({
             <option value="price_desc">Preço: Maior ao Menor</option>
             <option value="newest">Mais Recentes</option>
           </select>
-          <ChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <TbChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
         {/* Dropdown Tipo de Venda */}
@@ -197,7 +190,7 @@ export function Filtro({
             <option value="all">Tipo de venda</option>
             <option value="buy_now">Compra Imediata</option>
           </select>
-          <ChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <TbChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
         {/* Dropdown Itens não disponíveis */}
@@ -215,7 +208,7 @@ export function Filtro({
             <option value="all">Itens não disponíveis</option>
             <option value="available_only">Ocultar Indisponíveis</option>
           </select>
-          <ChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <TbChevronDown className="w-3.5 h-3.5 text-zinc-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
         {/* Limpar Filtros Ativos */}
@@ -237,7 +230,7 @@ export function Filtro({
               }
               className="h-8 px-2.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-1 transition-colors ml-auto"
             >
-              <X className="w-3.5 h-3.5" />
+              <TbX className="w-3.5 h-3.5" />
               <span>Limpar filtros</span>
             </button>
           )}
@@ -250,7 +243,7 @@ export function Filtro({
           className="hidden group-hover:flex absolute left-0 z-10 w-7 h-7 -ml-2 rounded-full bg-white shadow-md border border-zinc-200 items-center justify-center text-zinc-700 hover:bg-zinc-50 transition-all"
           title="Rolar para esquerda"
         >
-          <ChevronLeft className="w-4 h-4" />
+          <TbChevronLeft className="w-4 h-4" />
         </button>
 
         <div
@@ -288,7 +281,7 @@ export function Filtro({
           className="flex absolute right-0 z-10 w-7 h-7 -mr-1 rounded-full bg-white shadow-md border border-zinc-200 items-center justify-center text-zinc-700 hover:bg-zinc-50 transition-all"
           title="Rolar para direita"
         >
-          <ChevronRight className="w-4 h-4" />
+          <TbChevronRight className="w-4 h-4" />
         </button>
       </div>
     </div>
