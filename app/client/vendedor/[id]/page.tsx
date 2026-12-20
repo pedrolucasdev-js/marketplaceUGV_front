@@ -27,6 +27,7 @@ import {
   useFollowState,
   useSellerFollowers,
 } from '@/components/seller/follow/follow-seller';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 interface SellerPageProps {
   params: Promise<{ id: string }>;
@@ -239,7 +240,7 @@ export default function SellerProfilePage({ params }: SellerPageProps) {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-[#0c0e14] text-slate-900 dark:text-zinc-100 flex flex-col items-center justify-center p-6">
-        <TbLoader2 className="w-10 h-10 text-indigo-600 animate-spin mb-4" />
+        <BrandLogo size={72} className="mb-4" />
         <p className="text-sm font-semibold text-slate-600 dark:text-zinc-400">
           Carregando perfil e vitrine do vendedor...
         </p>

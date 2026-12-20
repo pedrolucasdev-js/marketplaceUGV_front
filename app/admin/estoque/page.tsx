@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { AdminPage, AdminPageHeader, adminButton } from '@/components/admin/admin-page';
 import { useRouter } from 'next/navigation';
-import { TbBoxMultiple, TbSearch, TbPlus, TbPencil, TbTrash, TbCircleCheck, TbAlertCircle, TbArchive, TbArrowsSort, TbExternalLink, TbChevronRight, TbEye, TbEyeOff, TbLoader2, TbCheck, TbX, TbCopy, TbCurrencyDollar, TbPackageImport, TbPackageOff, TbClock, TbFilter, TbCloudUpload, TbFileCode2, TbPhoto as ImageIcon, TbDownload, TbFolderPlus, TbStack2, TbCamera } from 'react-icons/tb';
+import { TbBoxMultiple, TbSearch, TbPlus, TbPencil, TbTrash, TbCircleCheck, TbAlertCircle, TbArchive, TbArrowsSort, TbExternalLink, TbChevronRight, TbEye, TbEyeOff, TbCheck, TbX, TbCopy, TbCurrencyDollar, TbPackageImport, TbPackageOff, TbClock, TbFilter, TbCloudUpload, TbFileCode2, TbPhoto as ImageIcon, TbDownload, TbFolderPlus, TbStack2, TbCamera } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import {
   Product,
@@ -28,6 +28,7 @@ import { formatBRL } from '@/lib/currency';
 import { generate3DThumbnailBlob, isFormatRenderable3D } from '@/lib/thumbnail-generator';
 import { useConfirmDelete } from '@/components/ui/confirm-delete-modal';
 import { SensitiveValue } from '@/components/hide-values';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 const ASSET_TYPE_LABELS: Record<string, string> = {
   hat: 'Chapéu / Cabeça',
@@ -406,7 +407,7 @@ function SellerInventory() {
         {/* Tabela de Estoque */}
         {isLoading ? (
           <div className="bg-card rounded-xl p-12 border border-border shadow-xs flex flex-col items-center justify-center text-muted-foreground gap-3">
-            <TbLoader2 className="w-8 h-8 animate-spin text-indigo-600" />
+            <BrandLogo size={56} />
             <span className="text-xs font-medium">Carregando itens de estoque...</span>
           </div>
         ) : filteredProducts.length === 0 ? (

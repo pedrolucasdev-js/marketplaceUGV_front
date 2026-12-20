@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AdminPage, AdminPageHeader, AdminStats, MasterBadge, adminButton } from '@/components/admin/admin-page';
 import { TbAlertCircle, TbCheck, TbCopy, TbPencil, TbInfoCircle, TbLoader2, TbPlus, TbTicket, TbTrash, TbX } from 'react-icons/tb';
 import { Coupon, CouponPayload, createCoupon, deleteCoupon, getCoupons, updateCoupon } from '@/lib/api';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 const brl = (cents: number) => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -135,7 +136,7 @@ export default function AdminCuponsPage() {
 
         {isLoading ? (
           <div className="bg-card rounded-xl p-12 border border-border flex flex-col items-center gap-3 text-muted-foreground">
-            <TbLoader2 className="w-7 h-7 animate-spin text-indigo-600" />
+            <BrandLogo size={56} />
             <span className="text-xs">Carregando cupons...</span>
           </div>
         ) : coupons.length === 0 ? (

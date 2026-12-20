@@ -4,7 +4,7 @@ import { cartStore } from '@/lib/cart-store';
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { TbArrowLeft, TbChevronRight, TbLoader2, TbAlertCircle } from 'react-icons/tb';
+import { TbArrowLeft, TbChevronRight, TbAlertCircle } from 'react-icons/tb';
 import { Product, getProductById } from '@/lib/api';
 import { ProductGallery } from '@/components/product/product-gallery';
 import { ProductInfo } from '@/components/product/product-info';
@@ -12,6 +12,7 @@ import { ProductActions } from '@/components/product/product-actions';
 import { ProductRelated } from '@/components/product/product-related';
 import { EditProductModal } from '@/components/product/edit-product-modal';
 import { EcommerceNavbar } from '@/components/ecommerce-navbar';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 
 interface ProductDetailPageProps {
@@ -102,7 +103,7 @@ export default function ProductDetailPage({ params }: ProductDetailPageProps) {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-white dark:bg-[#111216] flex flex-col items-center justify-center p-6">
-        <TbLoader2 className="w-10 h-10 text-[#00a2ff] animate-spin mb-4" />
+        <BrandLogo size={72} className="mb-4" />
         <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-300">
           Carregando produto UGC...
         </p>

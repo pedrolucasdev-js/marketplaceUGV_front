@@ -5,7 +5,7 @@ import { ProductVideoFields } from '@/components/product/product-video-fields';
 
 import React, { useState, useEffect, useCallback, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { TbRotate2, TbCheck, TbAlertCircle, TbLoader2 } from 'react-icons/tb';
+import { TbRotate2, TbCheck, TbAlertCircle } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import {
   Product,
@@ -41,6 +41,7 @@ import {
   ProdutoActionBar,
   ProdutoListaModal,
 } from '@/components/admin/produtos';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 function CadastroProdutoContent() {
   const router = useRouter();
@@ -910,7 +911,7 @@ export default function CadastroProdutoPage() {
     <Suspense
       fallback={
         <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-muted-foreground">
-          <TbLoader2 className="w-8 h-8 animate-spin text-indigo-600" />
+          <BrandLogo size={64} />
           <span className="text-xs font-semibold text-muted-foreground">Carregando tela de cadastro...</span>
         </div>
       }

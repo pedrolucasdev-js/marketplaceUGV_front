@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { TbRotate2, TbPlayerPlay, TbPlayerPause, TbGridDots, TbArrowsMaximize, TbArrowsMinimize, TbBox, TbDownload, TbAlertCircle, TbLoader2, TbEye, TbStack2 } from 'react-icons/tb';
+import { TbRotate2, TbPlayerPlay, TbPlayerPause, TbArrowsMaximize, TbArrowsMinimize, TbBox, TbDownload, TbAlertCircle, TbLoader2 } from 'react-icons/tb';
 import { archiveModelLabel, loadProductModel } from '@/lib/product-model-loader';
 import { applyTextureVariant, type TextureVariant } from '@/lib/texture-variants';
 import { TextureVariantPicker } from './texture-variant-picker';
@@ -33,15 +33,12 @@ export function Product3DViewer({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const currentObjectRef = useRef<THREE.Object3D | null>(null);
-  const gridHelperRef = useRef<THREE.GridHelper | null>(null);
   const animFrameIdRef = useRef<number | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [loadingProgress, setLoadingProgress] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isAutoRotating, setIsAutoRotating] = useState(true);
-  const [isWireframe, setIsWireframe] = useState(false);
-  const [showGrid, setShowGrid] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Modelos encontrados dentro de um ZIP e o que está sendo exibido.
   const [archiveEntries, setArchiveEntries] = useState<string[]>([]);
@@ -100,8 +97,8 @@ export function Product3DViewer({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    // Fundo neutro e suave
-    scene.background = new THREE.Color(0x0f1117);
+    // Fundo transparente: o degradê claro vem do CSS do contêiner.
+    scene.background = null;
 
     // 2. Camera setup
     const width = container.clientWidth || 400;
@@ -119,7 +116,8 @@ export function Product3DViewer({
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMappingExposure = 1.1;
+    renderer.setClearColor(0x000000, 0);
     rendererRef.current = renderer;
 
     // Remove any previous canvas
@@ -150,18 +148,12 @@ export function Product3DViewer({
     keyLight.position.set(5, 10, 7);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x00a2ff, 0.5);
+    // Luz de preenchimento neutra (a azulada tingia o modelo no fundo claro)
+    const fillLight = new THREE.DirectionalLight(0xffffff, 0.5);
     fillLight.position.set(-5, 5, -5);
     scene.add(fillLight);
 
-    // 6. Grid Helper (Chão de Estúdio)
-    const gridHelper = new THREE.GridHelper(6, 20, 0x00a2ff, 0x222634);
-    gridHelper.position.y = -0.01;
-    gridHelper.visible = showGrid;
-    scene.add(gridHelper);
-    gridHelperRef.current = gridHelper;
-
-    // 7. Carregamento do modelo
+    // 6. Carregamento do modelo
     const handleModelLoaded = (object: THREE.Object3D) => {
       if (isDisposed) return;
 
@@ -322,31 +314,6 @@ export function Product3DViewer({
     }
   }, [isAutoRotating]);
 
-  // Atualiza Grid
-  useEffect(() => {
-    if (gridHelperRef.current) {
-      gridHelperRef.current.visible = showGrid;
-    }
-  }, [showGrid]);
-
-  // Atualiza Wireframe
-  useEffect(() => {
-    if (currentObjectRef.current) {
-      currentObjectRef.current.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const mesh = child as THREE.Mesh;
-          if (Array.isArray(mesh.material)) {
-            mesh.material.forEach((m) => {
-              (m as THREE.MeshStandardMaterial).wireframe = isWireframe;
-            });
-          } else if (mesh.material) {
-            (mesh.material as THREE.MeshStandardMaterial).wireframe = isWireframe;
-          }
-        }
-      });
-    }
-  }, [isWireframe]);
-
   const handleResetCamera = () => {
     if (cameraRef.current && controlsRef.current) {
       cameraRef.current.position.set(0, 1.6, 3.2);
@@ -399,7 +366,7 @@ export function Product3DViewer({
 
   return (
     <div
-      className={`relative w-full aspect-square bg-[#0b0c12] rounded-3xl border border-zinc-800 overflow-hidden flex flex-col select-none ${
+      className={`relative w-full aspect-square bg-gradient-to-b from-white via-zinc-50 to-zinc-200 rounded-3xl border border-zinc-200 overflow-hidden flex flex-col select-none ${
         isFullscreen ? 'fixed inset-4 z-50 aspect-auto h-[calc(100vh-2rem)]' : ''
       } ${className}`}
     >
@@ -411,12 +378,12 @@ export function Product3DViewer({
 
       {/* Loading Overlay */}
       {isLoading && (
-        <div className="absolute inset-0 bg-[#0b0c12]/90 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center z-20">
+        <div className="absolute inset-0 bg-white/85 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center z-20">
           <TbLoader2 className="w-10 h-10 text-[#00a2ff] animate-spin mb-3" />
-          <p className="text-xs font-bold text-white mb-1">
+          <p className="text-xs font-bold text-zinc-800 mb-1">
             Carregando Modelo 3D...
           </p>
-          <span className="text-[10px] text-zinc-400">
+          <span className="text-[10px] text-zinc-500">
             {loadingProgress > 0 ? `${loadingProgress}% baixado` : 'Processando malha WebGL'}
           </span>
         </div>
@@ -424,10 +391,10 @@ export function Product3DViewer({
 
       {/* Error Overlay */}
       {errorMsg && (
-        <div className="absolute inset-0 bg-[#0b0c12]/90 flex flex-col items-center justify-center p-6 text-center z-20">
+        <div className="absolute inset-0 bg-white/90 flex flex-col items-center justify-center p-6 text-center z-20">
           <TbAlertCircle className="w-10 h-10 text-rose-500 mb-3" />
-          <p className="text-xs font-bold text-white mb-1">Não foi possível exibir o modelo 3D</p>
-          <p className="text-[11px] text-zinc-400 max-w-xs mb-4">{errorMsg}</p>
+          <p className="text-xs font-bold text-zinc-800 mb-1">Não foi possível exibir o modelo 3D</p>
+          <p className="text-[11px] text-zinc-500 max-w-xs mb-4">{errorMsg}</p>
           {downloadUrl && (
             <a
               href={downloadUrl}
@@ -445,7 +412,7 @@ export function Product3DViewer({
       {/* Barra de Ferramentas / Controles Superiores */}
       <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-10">
         <div className="flex items-center gap-2 pointer-events-auto">
-          <div className="px-3 py-1 rounded-full bg-black/70 backdrop-blur-md border border-zinc-700/60 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-xs">
+          <div className="px-3 py-1 rounded-full bg-white/80 backdrop-blur-md border border-zinc-200 text-zinc-700 text-[11px] font-bold flex items-center gap-1.5 shadow-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span className="uppercase">{effectiveFormat} 3D Live</span>
           </div>
@@ -456,10 +423,10 @@ export function Product3DViewer({
               disabled={isLoading}
               title={`${archiveEntries.length} modelos neste pacote`}
               aria-label="Modelo exibido"
-              className="max-w-[11rem] px-3 py-1 rounded-full bg-black/70 backdrop-blur-md border border-zinc-700/60 text-white text-[11px] font-bold cursor-pointer focus:outline-none focus:border-[#00a2ff] disabled:opacity-60"
+              className="max-w-[11rem] px-3 py-1 rounded-full bg-white/80 backdrop-blur-md border border-zinc-200 text-zinc-700 text-[11px] font-bold cursor-pointer focus:outline-none focus:border-[#00a2ff] disabled:opacity-60"
             >
               {archiveEntries.map(entry => (
-                <option key={entry} value={entry} className="bg-zinc-900">
+                <option key={entry} value={entry} className="bg-white">
                   {archiveModelLabel(entry)}
                 </option>
               ))}
@@ -473,7 +440,7 @@ export function Product3DViewer({
             type="button"
             onClick={handleResetCamera}
             title="Resetar Posição da Câmera"
-            className="p-2 rounded-xl bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white backdrop-blur-md border border-zinc-700/60 transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-white/80 hover:bg-white text-zinc-600 hover:text-zinc-900 backdrop-blur-md border border-zinc-200 shadow-xs transition-colors cursor-pointer"
           >
             <TbRotate2 className="w-3.5 h-3.5" />
           </button>
@@ -485,39 +452,11 @@ export function Product3DViewer({
             title={isAutoRotating ? 'Pausar Rotação Automática' : 'Iniciar Rotação Automática'}
             className={`p-2 rounded-xl backdrop-blur-md border transition-colors cursor-pointer ${
               isAutoRotating
-                ? 'bg-[#00a2ff]/20 text-[#00a2ff] border-[#00a2ff]/40'
-                : 'bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white border-zinc-700/60'
+                ? 'bg-[#00a2ff]/15 text-[#0084d1] border-[#00a2ff]/40'
+                : 'bg-white/80 hover:bg-white text-zinc-600 hover:text-zinc-900 border-zinc-200 shadow-xs'
             }`}
           >
             {isAutoRotating ? <TbPlayerPause className="w-3.5 h-3.5" /> : <TbPlayerPlay className="w-3.5 h-3.5" />}
-          </button>
-
-          {/* Botão Wireframe */}
-          <button
-            type="button"
-            onClick={() => setIsWireframe(!isWireframe)}
-            title={isWireframe ? 'Modo Sólido' : 'Modo Wireframe (Malha)'}
-            className={`p-2 rounded-xl backdrop-blur-md border transition-colors cursor-pointer ${
-              isWireframe
-                ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
-                : 'bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white border-zinc-700/60'
-            }`}
-          >
-            <TbStack2 className="w-3.5 h-3.5" />
-          </button>
-
-          {/* Botão Grid Chão */}
-          <button
-            type="button"
-            onClick={() => setShowGrid(!showGrid)}
-            title={showGrid ? 'Ocultar Grade' : 'Exibir Grade'}
-            className={`p-2 rounded-xl backdrop-blur-md border transition-colors cursor-pointer ${
-              showGrid
-                ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/40'
-                : 'bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white border-zinc-700/60'
-            }`}
-          >
-            <TbGridDots className="w-3.5 h-3.5" />
           </button>
 
           {/* Botão Fullscreen */}
@@ -525,7 +464,7 @@ export function Product3DViewer({
             type="button"
             onClick={toggleFullscreen}
             title={isFullscreen ? 'Sair de Tela Cheia' : 'Tela Cheia'}
-            className="p-2 rounded-xl bg-black/60 hover:bg-black/90 text-zinc-300 hover:text-white backdrop-blur-md border border-zinc-700/60 transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-white/80 hover:bg-white text-zinc-600 hover:text-zinc-900 backdrop-blur-md border border-zinc-200 shadow-xs transition-colors cursor-pointer"
           >
             {isFullscreen ? <TbArrowsMinimize className="w-3.5 h-3.5" /> : <TbArrowsMaximize className="w-3.5 h-3.5" />}
           </button>
@@ -546,8 +485,8 @@ export function Product3DViewer({
       )}
 
       {/* Dica de Interação no Rodapé */}
-      <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[10px] text-zinc-400 pointer-events-none z-10">
-        <span className="px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-zinc-800/80">
+      <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[10px] text-zinc-500 pointer-events-none z-10">
+        <span className="px-2.5 py-1 rounded-full bg-white/80 backdrop-blur-md border border-zinc-200">
           Girar: Clique e arraste • Zoom: Roda do mouse • Mover: Clique direito
         </span>
 
@@ -556,9 +495,9 @@ export function Product3DViewer({
             href={downloadUrl}
             onClick={handleDownload}
             download
-            className="pointer-events-auto px-3 py-1 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
+            className="pointer-events-auto px-3 py-1 rounded-full bg-[#00a2ff] hover:bg-[#008fe6] text-white font-semibold flex items-center gap-1.5 transition-colors shadow-xs"
           >
-            <TbDownload className="w-3 h-3 text-[#00a2ff]" />
+            <TbDownload className="w-3 h-3" />
             <span>Baixar 3D</span>
           </a>
         )}

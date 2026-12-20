@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE_URL } from "@/lib/site";
 import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
@@ -22,6 +23,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Plataforma de Vendas de Itens Digitais e Modelos 3D",
   description: "Marketplace de modelos 3D e ativos digitais exclusivos. Compre e venda itens digitais com segurança e entrega imediata.",
 };

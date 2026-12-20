@@ -9,6 +9,7 @@ import { ChatInboxLink } from '@/components/seller/chat/chat-inbox-link';
 import { AppSidebar } from '@/components/app-sidebar';
 import { useAuth } from '@/context/auth-context';
 import { canAccessPrivateRoute } from '@/lib/private-routes';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 export function AppLayoutShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -28,7 +29,7 @@ export function AppLayoutShell({ children }: { children: React.ReactNode }) {
   if (isLoading && (isAdminRoute || isProtectedClientRoute)) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-500 gap-3">
-        <div className="w-9 h-9 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+        <BrandLogo size={72} tone="light" />
         <span className="text-xs font-semibold text-slate-500 tracking-wider uppercase">
           Verificando permissões de acesso...
         </span>

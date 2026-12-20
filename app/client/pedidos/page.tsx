@@ -18,6 +18,7 @@ import {
 } from '@/lib/api';
 import { OrderFilesModal } from '@/components/order/order-capsule-modal';
 import { EcommerceNavbar } from '@/components/ecommerce-navbar';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 export default function PedidosPage() {
   const router = useRouter();
@@ -281,7 +282,7 @@ export default function PedidosPage() {
 
         {isLoading ? (
           <div className="flex-1 min-h-[400px] flex flex-col items-center justify-center text-slate-500 dark:text-zinc-400 gap-2">
-            <TbLoader2 className="w-8 h-8 animate-spin text-indigo-600" />
+            <BrandLogo size={56} />
             <span className="text-xs font-medium">Carregando seus pedidos...</span>
           </div>
         ) : orders.length === 0 ? (

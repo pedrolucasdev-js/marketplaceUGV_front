@@ -8,7 +8,7 @@ import heroFrame from '@/components/hero-frame.module.css';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { TbSearch, TbShoppingCart, TbCheck, TbPlus, TbX, TbLoader2, TbChevronDown, TbChevronLeft, TbChevronRight, TbLogout2, TbHeart, TbWorld, TbMapPin, TbShieldExclamation, TbTrash, TbStack2, TbCurrency, TbCurrencyDollar, TbHelpCircle, TbMessage, TbTag } from 'react-icons/tb';
+import { TbSearch, TbShoppingCart, TbCheck, TbPlus, TbX, TbChevronDown, TbChevronLeft, TbChevronRight, TbLogout2, TbHeart, TbWorld, TbMapPin, TbShieldExclamation, TbTrash, TbStack2, TbCurrency, TbCurrencyDollar, TbHelpCircle, TbMessage, TbTag } from 'react-icons/tb';
 import { openJivoChat } from '@/lib/jivo';
 import { useAuth } from '@/context/auth-context';
 import {
@@ -27,6 +27,7 @@ import { useCurrency } from '@/context/currency-context';
 import { ProductCard } from '@/components/product/product-card';
 import { CreateProductModal } from '@/components/product/create-product-modal';
 import { CATEGORIES_LIST, EcommerceNavbar } from '@/components/ecommerce-navbar';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 
 const PAGE_SIZE = 28;
@@ -664,7 +665,7 @@ export default function ProdutosViewPage() {
       <main className="w-full max-w-[1580px] mx-auto px-4 sm:px-8 pb-16 flex-1">
         {isLoading ? (
           <div className="min-h-[300px] flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-zinc-500">
-            <TbLoader2 className="w-8 h-8 animate-spin text-indigo-600 dark:text-[#0070f3]" />
+            <BrandLogo size={56} />
             <span className="text-xs font-semibold">Carregando catálogo do Mercado...</span>
           </div>
         ) : apiError ? (

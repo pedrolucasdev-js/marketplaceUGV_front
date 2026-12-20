@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { TbAlertCircle, TbArrowLeft, TbArrowRight, TbCircleCheck, TbEye, TbEyeOff, TbHelpCircle, TbLoader2, TbLock, TbShieldCheck, TbTrophy, TbUser, TbWallet, TbX, TbBolt } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import { getLoginDestination } from '@/lib/private-routes';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 const highlights = [
   { icon: TbBolt, title: 'Venda em minutos', text: 'Publique modelos 3D e itens digitais com entrega automática.' },
@@ -318,7 +319,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="flex min-h-screen w-full items-center justify-center bg-zinc-950 text-white">
-          <TbLoader2 className="size-8 animate-spin text-zinc-400" />
+          <BrandLogo size={72} tone="dark" />
         </div>
       }
     >

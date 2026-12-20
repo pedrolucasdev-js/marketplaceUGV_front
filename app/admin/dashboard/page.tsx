@@ -2,7 +2,7 @@
 
 import { AdminPage } from '@/components/admin/admin-page';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { TbCheck, TbLoader2 } from 'react-icons/tb';
+import { TbCheck } from 'react-icons/tb';
 import { useAuth } from '@/context/auth-context';
 import {
   OrderItem,
@@ -20,6 +20,7 @@ import {
   DashboardBestSellers,
   DashboardSalesTable,
 } from '@/components/admin/dashboard';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 export default function AdminDashboardPage() {
   const { user, isLoading: authLoading, logout } = useAuth();
@@ -237,7 +238,7 @@ export default function AdminDashboardPage() {
   if (authLoading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center text-muted-foreground">
-        <TbLoader2 className="w-8 h-8 text-indigo-600 animate-spin" />
+        <BrandLogo size={64} />
       </div>
     );
   }

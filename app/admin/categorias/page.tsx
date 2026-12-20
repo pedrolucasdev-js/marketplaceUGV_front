@@ -15,6 +15,7 @@ import {
 } from '@/lib/api';
 import { useAuth } from '@/context/auth-context';
 import { useConfirmDelete } from '@/components/ui/confirm-delete-modal';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 const ASSET_TYPE_ICONS: Record<
   string,
@@ -281,7 +282,7 @@ export default function AdminCategoriasPage() {
         {/* Árvore de categorias */}
         {isLoading ? (
           <div className="bg-card rounded-xl p-12 border border-border shadow-xs flex flex-col items-center justify-center text-muted-foreground gap-3">
-            <TbLoader2 className="w-8 h-8 animate-spin text-indigo-600" />
+            <BrandLogo size={56} />
             <span className="text-xs font-medium">Carregando categorias...</span>
           </div>
         ) : filteredTree.length === 0 ? (

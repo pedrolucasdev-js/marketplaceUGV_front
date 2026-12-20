@@ -12,6 +12,7 @@ import {
   resolveFileUrl,
   respondToFollower,
 } from '@/lib/api';
+import { BrandLogo } from '@/components/brand/brand-logo';
 
 const TABS: Array<{ id: FollowerListStatus; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'pending', label: 'Pedidos pendentes', icon: TbClock },
@@ -140,7 +141,7 @@ export default function AdminSeguidoresPage() {
 
         {isLoading ? (
           <div className="bg-card rounded-xl p-12 border border-border flex flex-col items-center gap-3 text-muted-foreground">
-            <TbLoader2 className="w-7 h-7 animate-spin text-indigo-600" />
+            <BrandLogo size={56} />
             <span className="text-xs">Carregando...</span>
           </div>
         ) : entries.length === 0 ? (

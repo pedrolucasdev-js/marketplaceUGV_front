@@ -1,0 +1,15 @@
+node_modules
+.next
+out
+coverage
+.git
+.vscode
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+next-env.d.ts
+package-lock.json
+Dockerfile
+.dockerignore
