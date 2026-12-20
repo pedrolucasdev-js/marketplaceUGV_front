@@ -2,10 +2,12 @@
  * Informações públicas do site usadas em SEO e arquivos de segurança.
  *
  * NEXT_PUBLIC_SITE_URL: URL pública do site (ex.: https://seudominio.com.br).
- * Sem ela, usamos NEXT_PUBLIC_API_URL (em produção é o mesmo domínio, pois o Nginx encaminha /api).
+ * Sem ela: o domínio de produção da Vercel (se houver) e depois NEXT_PUBLIC_API_URL (no VPS é o mesmo domínio).
  */
 export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL ||
+  // Na Vercel: domínio de produção do projeto (sem protocolo), definido automaticamente.
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`) ||
   process.env.NEXT_PUBLIC_API_URL ||
   "http://localhost:3000"
 ).replace(/\/$/, "");
